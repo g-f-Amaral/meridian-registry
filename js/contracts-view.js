@@ -80,8 +80,11 @@ function render() {
 
 function populateHeader(item, contract) {
   item.querySelector('article').dataset.type = contract.type;
-  item.querySelector('.issuer span').textContent = contract.issuer || 'Contratante';
-  setImage(item.querySelector('.issuer img'), contract.logo);
+  const issuer = item.querySelector('.issuer');
+  if (issuer) {
+    issuer.querySelector('span').textContent = contract.issuer || 'Contratante';
+    setImage(issuer.querySelector('img'), contract.logo);
+  }
   const title = item.querySelector('h2');
   title.textContent = contract.title || 'Título do contrato';
   const mandatory = contract.type === 'Compulsório';
@@ -93,15 +96,27 @@ function populateHeader(item, contract) {
 
 function populateDetails(list, contract, full = false) {
   const details = [['Recompensa', contract.reward], ['Local', contract.location], ['Prazo', contract.deadline]];
+  if (full) {
+    details.splice(1, 1, ['Contratante', contract.issuer], ['Ameaça', contract.threat], ['Efetivo sugerido', contract.crew]);
+    details[details.length - 1][0] = 'Janela de partida';
+  }
   if (full && contract.type === 'Compulsório') details.push(['Designação', contract.authority]);
   for (const [label, value] of details) {
     if (!value) continue;
     const cell = document.createElement('div');
     if (label === 'Recompensa') cell.className = 'contract-reward';
+    if (label === 'Ameaça') cell.className = 'contract-threat';
     const term = document.createElement('dt');
     const detail = document.createElement('dd');
     term.textContent = label;
     detail.textContent = value;
+    if (label === 'Contratante') {
+      const logo = document.createElement('img');
+      detail.className = 'issuer';
+      logo.alt = '';
+      setImage(logo, contract.logo);
+      detail.prepend(logo);
+    }
     cell.append(term, detail);
     list.append(cell);
   }
@@ -117,9 +132,21 @@ function renderCard(contract, preview = false) {
   const reference = get('.reference');
   setImage(reference, contract.image, contract.imageAlt || 'Imagem de referência do contrato');
   const situation = get('.dossier-situation');
-  situation.hidden = !contract.situation?.trim();
+  situation.hidden = !contract.situationTitle?.trim() && !contract.situation?.trim();
+  const situationTitle = get('.situation-title');
+  situationTitle.hidden = !contract.situationTitle?.trim();
+  situationTitle.textContent = contract.situationTitle ?? '';
+  const location = get('.dossier-location');
+  location.hidden = !contract.location;
+  location.textContent = contract.location ?? '';
   situation.querySelector('p').textContent = contract.situation ?? '';
-  get('.brief').textContent = contract.brief || 'Os objetivos aparecem aqui.';
+  const objectives = (contract.brief || 'Os objetivos aparecem aqui.').split(/\r?\n/);
+  for (const objective of objectives) {
+    if (!objective.trim()) continue;
+    const item = document.createElement('li');
+    item.textContent = objective.trim();
+    get('.brief').append(item);
+  }
   get('.terms-heading').textContent = headings[contract.model]?.[1] ?? 'Condições';
   get('.contract-terms').hidden = !contract.terms;
   get('.terms').textContent = contract.terms;
