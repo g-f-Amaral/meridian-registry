@@ -49,11 +49,11 @@
 <label>Título<input name="title" required></label>
 <label>Modelo<select name="model"><option>Corporativo</option><option>Ordem de serviço</option><option>Chamado comunitário</option><option>Proposta particular</option></select></label>
 <label>Modalidade<select name="type"><option>Convencional</option><option>Compulsório</option><option>Emergencial</option></select></label>
-<label>Local<input name="location"></label><label>Prazo<input name="deadline"></label><label>Recompensa<input name="reward"></label>
+<label>Local<input name="location"></label><label>Prazo<input name="deadline"></label><label>Ameaça<input name="threat"></label><label>Efetivo sugerido<input name="crew"></label><label>Recompensa<input name="reward"></label>
 <label class="checkbox"><input name="featured" type="checkbox" value="true"> Destacar no mural</label>
 <label>Origem da obrigação<input name="authority" placeholder="Acordo ou cláusula"></label>
 </div><label>URL da imagem de referência<input name="image" type="url" placeholder="https://…"></label><label>Descrição da imagem<input name="imageAlt"></label></fieldset>
-<fieldset class="contract-section"><legend>Objetivos e condições</legend><label>Situação<textarea name="situation"></textarea></label>
+<fieldset class="contract-section"><legend>Objetivos e condições</legend><label>Resumo da situação<input name="situationTitle"></label><label>Situação<textarea name="situation"></textarea></label>
 <label id="briefLabel">Escopo do serviço<textarea name="brief" required></textarea></label>
 <label id="termsLabel">Cláusulas e entregáveis<textarea name="terms"></textarea></label>
 </fieldset><button>Publicar no mural local</button>
@@ -68,15 +68,14 @@
 </div>
 <dialog id="contractDialog" aria-labelledby="documentTitle">
   <div class="viewer">
-    <div class="viewer-bar"><span>Meridian / Dossiê de operação</span><button id="closeContract" class="secondary" type="button" aria-label="Fechar contrato" autofocus>×</button></div>
+    <div class="viewer-bar"><button id="backToContracts" class="secondary" type="button">← Todos os contratos</button><button id="closeContract" class="secondary" type="button" aria-label="Fechar contrato" autofocus>×</button></div>
     <div id="contractDocument" class="viewer-page"></div>
-    <footer class="viewer-footer">
+    <footer class="viewer-footer" id="contractFooter" hidden>
       <div id="contractReceipt" hidden>
         <button id="reviewContract" class="secondary" type="button">Revisar dossiê</button>
         <button id="returnToBoard" type="button">Voltar ao mural</button>
       </div>
       <button id="viewReceipt" class="secondary" type="button" hidden>Ver recibo</button>
-      <button id="startConfirmation" type="button">Aceitar contrato</button>
       <form id="confirmForm" hidden>
         <p id="dialogText"></p>
         <label>Codinome<input name="pilot" required maxlength="40"></label>
@@ -93,16 +92,16 @@
 </template>
 <template id="contractCard">
 <article class="contract-paper">
-<div class="issuer"><img alt="" hidden><span></span></div>
-<h2></h2><span class="chip"></span>
+<p class="dossier-label section-label">Dossiê de operação</p>
+<h2></h2><p class="dossier-location"></p><span class="chip"></span>
 <div class="dossier-grid">
   <div class="contract-copy">
-    <section class="dossier-situation" hidden><h3 class="section-label">Situação</h3><p></p></section>
-    <section><h3 class="section-label">Objetivos da operação</h3><p class="brief"></p></section>
+    <section class="dossier-situation" hidden><h3 class="section-label">Situação</h3><strong class="situation-title" hidden></strong><p></p></section>
+    <section><h3 class="section-label">Objetivos da operação</h3><ol class="brief"></ol></section>
     <section class="contract-terms"><h3 class="terms-heading section-label"></h3><p class="terms"></p></section>
     <img class="reference" hidden>
   </div>
-  <section class="contract-overview"><h3 class="section-label">Condições da operação</h3><dl></dl></section>
+  <section class="contract-overview"><dl></dl><div class="dossier-action"></div></section>
 </div>
 </article>
 </template>
