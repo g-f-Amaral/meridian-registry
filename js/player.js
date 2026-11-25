@@ -15,6 +15,9 @@ const acceptButton = byId('confirmAccept');
 let db;
 let auth;
 let identity;
+let registering = false;
+let invitedTeam;
+const inviteCode = new URLSearchParams(location.search).get('convite')?.trim();
 let activeContract;
 let contracts = new Map();
 let subscriptions = [];
@@ -226,6 +229,7 @@ async function openTerminal(profile) {
   byId('pilotName').textContent = identity.callsign;
   byId('teamName').textContent = team.data().name;
   byId('rosterTitle').textContent = team.data().name;
+  byId('makeInvite').hidden = team.data().owner !== auth.currentUser.uid;
   byId('access').hidden = true;
   byId('playerTerminal').hidden = false;
   byId('missionStatus').textContent = 'Consultando o registro de Autarch…';
@@ -254,13 +258,62 @@ async function openTerminal(profile) {
   ];
 }
 
+byId('registerTeam').onclick = () => {
+  registering = !registering;
+  const teamInput = enroll.elements.team;
+  byId('teamField').hidden = !registering;
+  teamInput.disabled = !registering;
+  teamInput.required = registering;
+  byId('inviteField').hidden = registering;
+  enroll.elements.invite.disabled = registering;
+  byId('registerTeam').textContent = registering ? 'Tenho um convite' : 'Registrar equipe';
+  byId('enrollSubmit').textContent = registering ? 'Criar equipe' : 'Entrar na equipe';
+  accessStatus.textContent = registering ? 'Escolha o nome da equipe e o seu codinome.' : 'Informe o codinome e o convite da sua equipe.';
+  (registering ? teamInput : enroll.elements.callsign).focus();
+};
+
+byId('makeInvite').onclick = async event => {
+  const button = event.currentTarget;
+  const status = byId('inviteStatus');
+  button.disabled = true;
+  try {
+    const code = crypto.randomUUID();
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'invites', code), {teamId: identity.teamId, active: true});
+    await batch.commit();
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('convite', code);
+    const input = byId('inviteLink');
+    input.value = url.href;
+    byId('inviteLinkLabel').hidden = false;
+    input.focus();
+    input.select();
+    try {
+      await navigator.clipboard.writeText(url.href);
+      status.textContent = 'Link copiado. Envie aos pilotos da sua equipe.';
+    } catch {
+      status.textContent = 'Copie o link acima e envie aos pilotos da sua equipe.';
+    }
+  } catch {
+    status.textContent = 'Não foi possível gerar o convite. Tente novamente.';
+  } finally {
+    button.disabled = false;
+  }
+};
+
 enroll.onsubmit = async event => {
   event.preventDefault();
   const data = new FormData(enroll);
   const callsign = data.get('callsign').trim();
-  const code = data.get('invite').trim();
-  if (!callsign || !/^[A-Za-z0-9_-]{16,128}$/.test(code)) {
+  const code = invitedTeam ? inviteCode : data.get('invite')?.trim();
+  const name = data.get('team')?.trim().replace(/\s+/g, ' ');
+  const teamKey = name?.toLowerCase();
+  if (!callsign || (!registering && !/^[A-Za-z0-9_-]{16,128}$/.test(code ?? ''))) {
     accessStatus.textContent = 'Confira o codinome e o código do convite.';
+    return;
+  }
+  if (registering && !/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}$/.test(teamKey ?? '')) {
+    accessStatus.textContent = 'Use 2 a 48 caracteres no nome da equipe. Letras, números, espaços, ponto, hífen e sublinhado são aceitos.';
     return;
   }
   const button = enroll.querySelector('button');
@@ -271,6 +324,24 @@ enroll.onsubmit = async event => {
     const existing = await getDoc(profileRef);
     if (existing.exists()) {
       await openTerminal(existing.data());
+      return;
+    }
+    if (registering) {
+      const teamRef = doc(db, 'teams', teamKey);
+      try {
+        await runTransaction(db, async transaction => {
+          const team = await transaction.get(teamRef);
+          if (team.exists()) throw new Error('duplicate-team');
+          transaction.set(teamRef, {name, owner: uid});
+          transaction.set(profileRef, {teamId: teamKey, callsign});
+        });
+      } catch (error) {
+        accessStatus.textContent = error.message === 'duplicate-team'
+          ? 'Já existe uma equipe com esse nome.'
+          : 'O terminal não conseguiu registrar a equipe. Tente novamente.';
+        return;
+      }
+      await openTerminal({callsign, teamId: teamKey});
       return;
     }
     const invite = await getDoc(doc(db, 'invites', code));
@@ -306,7 +377,21 @@ if (!firebaseConfig) {
         if (profile.exists()) await openTerminal(profile.data());
         else {
           accessStatus.textContent = 'Informe o codinome e o convite enviado pela sua equipe.';
-          enroll.elements.invite.value = new URLSearchParams(location.search).get('convite') ?? '';
+          byId('registerTeam').hidden = false;
+          enroll.elements.invite.value = inviteCode ?? '';
+          if (/^[A-Za-z0-9_-]{16,128}$/.test(inviteCode ?? '')) {
+            try {
+              const invite = await getDoc(doc(db, 'invites', inviteCode));
+              const team = await getDoc(doc(db, 'teams', invite.data().teamId));
+              invitedTeam = team.data().name;
+              byId('inviteField').hidden = true;
+              enroll.elements.invite.disabled = true;
+              byId('registerTeam').hidden = true;
+              accessStatus.textContent = 'Convite para ' + invitedTeam + '. Informe seu codinome para entrar.';
+            } catch {
+              accessStatus.textContent = 'Convite indisponível. Informe outro código ou registre uma equipe.';
+            }
+          }
           enroll.hidden = false;
         }
       } catch {

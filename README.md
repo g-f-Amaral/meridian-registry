@@ -13,9 +13,13 @@ firebase login
 firebase deploy --only hosting,firestore:rules --project SEU_ID_DE_PROJETO
 ```
 
+## Registrar equipes pelo terminal
+
+Abra `player.html`, clique em **Registrar equipe** e informe o nome da equipe e seu codinome. O nome é único, independentemente de maiúsculas e espaços repetidos. Em **Minha equipe**, o fundador pode gerar e compartilhar um convite. Quem abrir o link só precisa preencher o próprio codinome.
+
 ## Preparar a campanha no Firestore
 
-Crie os documentos pelo Console do Firebase, usando os IDs e tipos abaixo. O console é a interface administrativa desta versão.
+Crie os documentos pelo Console do Firebase, usando os IDs e tipos abaixo. O console permite publicar contratos e boletins e cadastrar equipes e convites manualmente.
 
 | Coleção e ID | Campos |
 | --- | --- |

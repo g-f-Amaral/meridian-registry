@@ -15,6 +15,12 @@ service cloud.firestore {
 
     match /invites/{code} {
       allow get: if signedIn() && resource.data.active == true;
+      allow create: if enrolled()
+        && code.matches('[A-Za-z0-9_-]{16,128}')
+        && request.resource.data.keys().hasOnly(['teamId', 'active'])
+        && request.resource.data.teamId == pilot().teamId
+        && request.resource.data.active == true
+        && get(/databases/$(db)/documents/teams/$(pilot().teamId)).data.owner == request.auth.uid;
     }
 
     match /enrollment/{uid} {
@@ -33,12 +39,28 @@ service cloud.firestore {
         && request.resource.data.callsign.size() <= 40
         && request.resource.data.callsign.matches('.*[^ ].*')
         && request.resource.data.teamId is string
-        && validInvite(uid, request.resource.data.teamId)
-        && exists(/databases/$(db)/documents/teams/$(request.resource.data.teamId));
+        && (
+          (exists(/databases/$(db)/documents/teams/$(request.resource.data.teamId))
+            && validInvite(uid, request.resource.data.teamId))
+          || createsOwnTeam(request.resource.data.teamId)
+        );
+    }
+
+    function createsOwnTeam(teamId) {
+      let path = /databases/$(db)/documents/teams/$(teamId);
+      return !exists(path) && getAfter(path).data.owner == request.auth.uid;
     }
 
     match /teams/{teamId} {
-      allow get: if enrolled() && pilot().teamId == teamId;
+      allow get: if signedIn();
+      allow create: if signedIn() && !enrolled()
+        && request.resource.data.keys().hasOnly(['name', 'owner'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.lower() == teamId
+        && teamId.matches('[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}')
+        && !teamId.matches('.*  .*') && !teamId.matches('.* ')
+        && getAfter(profilePath()).data.teamId == teamId;
     }
 
     match /dispatches/{id} {

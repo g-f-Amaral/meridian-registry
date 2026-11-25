@@ -18,10 +18,12 @@
   <p class="section-label">Autarch / Credencial de piloto</p>
   <h1>Identifique-se</h1>
   <p id="accessStatus" role="status">Estabelecendo conexão com o terminal…</p>
+  <button id="registerTeam" type="button" hidden>Registrar equipe</button>
   <form id="enroll" hidden>
+    <label id="teamField" hidden>Nome da equipe<input name="team" maxlength="48"></label>
     <label>Codinome<input name="callsign" required maxlength="40" autocomplete="nickname"></label>
-    <label>Código de convite<input name="invite" required autocomplete="off" spellcheck="false"></label>
-    <button>Entrar na equipe</button>
+    <label id="inviteField">Código de convite<input name="invite" required autocomplete="off" spellcheck="false"></label>
+    <button id="enrollSubmit">Entrar na equipe</button>
   </form>
   <button id="retryAccess" type="button" hidden>Reconectar</button>
 </main>
@@ -48,6 +50,9 @@
     <section id="team" hidden>
       <p class="section-label">Manifesto da companhia</p><h1 id="rosterTitle"></h1>
       <ul id="roster"></ul>
+      <button id="makeInvite" type="button" hidden>Convidar pessoas</button>
+      <label id="inviteLinkLabel" hidden>Link de convite<input id="inviteLink" readonly></label>
+      <p id="inviteStatus" role="status"></p>
     </section>
     <section id="dispatch" hidden>
       <p class="section-label">Terminal / Autarch</p><h1>Transmissões</h1>
