@@ -36,9 +36,9 @@ As regras validam participações por convite e restringem a escrita de pilotos 
 
 ## Ativar o painel do mestre
 
-No Firebase Authentication, mantenha o acesso Anônimo e habilite também **E-mail/senha**. Crie seu usuário de mestre e copie seu UID. No Console do Firestore, crie um documento na coleção `masters` com esse UID como ID. Um campo `role` do tipo string com valor `mestre` serve para identificar o registro. Apenas administradores do projeto Firebase podem conceder esse acesso pelo console.
+No Firebase Authentication, mantenha o acesso Anônimo e habilite também **E-mail/senha**. Crie o usuário de mestre com o e-mail interno `amaral@meridian-omni.web.app`, defina a senha no Console do Firebase e copie seu UID. No Console do Firestore, crie um documento na coleção `masters` com esse UID como ID. Um campo `role` do tipo string com valor `mestre` serve para identificar o registro. Apenas administradores do projeto Firebase podem conceder esse acesso pelo console.
 
-Depois do deploy, abra `/master.html` e entre com a conta criada. O painel pode publicar contratos, registrar NPCs, marcar equipes ou pilotos existentes como NPCs e registrar aceites. Para a RedLine, marque a equipe como NPC antes de escolhê-la na atribuição. Para um NPC independente, crie um piloto sem equipe ou marque um independente existente como NPC.
+Depois do deploy, abra `/master-login.html`, informe o usuário **Amaral** e digite a senha cadastrada. O painel pode publicar contratos, registrar NPCs, marcar equipes ou pilotos existentes como NPCs e registrar aceites. Para a RedLine, marque a equipe como NPC antes de escolhê-la na atribuição. Para um NPC independente, crie um piloto sem equipe ou marque um independente existente como NPC.
 
 O horário informado ao publicar usa o fuso do navegador do mestre. O contador usa o relógio do visitante para exibição, e as regras aplicam o horário do servidor aos aceites feitos por jogadores. O limite de vagas é aplicado dentro da transação de aceite. Contratos antigos continuam com o fluxo exclusivo. As inscrições dos contratos novos ficam vinculadas a quem assinou no momento do aceite.
 

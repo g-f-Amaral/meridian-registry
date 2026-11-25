@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meridian — Acesso do mestre</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="player.css">
+  <script type="module" src="js/master-login.js"></script>
+</head>
+<body>
+  <header class="bar"><div class="brand">MERIDIAN</div><span class="terminal-mode">Acesso do mestre</span></header>
+  <main class="access-panel">
+    <h1>Acesso do mestre</h1>
+    <form id="masterLogin" class="pilot-profile">
+      <label>Usuário<input name="username" value="Amaral" autocomplete="username" required></label>
+      <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Entrar</button>
+      <p id="loginStatus" role="status"></p>
+    </form>
+  </main>
+</body>
+</html>

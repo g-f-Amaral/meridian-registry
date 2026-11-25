@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { addDoc, collection, doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, Timestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -100,17 +100,18 @@ onAuthStateChanged(auth, async user => {
   for (const stop of subscriptions) stop();
   subscriptions = [];
   byId('admin').hidden = true;
-  byId('login').hidden = false;
-  if (!user) return;
+  if (!user) {
+    location.replace('master-login.html');
+    return;
+  }
   try {
     const access = await getDoc(doc(db, 'masters', user.uid));
     if (auth.currentUser?.uid !== user.uid) return;
     if (!access.exists()) {
-      status.textContent = 'Esta conta não tem acesso ao painel do mestre.';
+      await signOut(auth);
       return;
     }
     status.textContent = '';
-    byId('login').hidden = true;
     byId('admin').hidden = false;
     subscriptions = [
       watch('teams', records => { teams = records; renderRegistry(); }),
@@ -122,17 +123,6 @@ onAuthStateChanged(auth, async user => {
     ];
   } catch (error) { showError(error); }
 });
-
-byId('login').onsubmit = async event => {
-  event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  try {
-    await signInWithEmailAndPassword(auth, data.get('email'), data.get('password'));
-    event.target.reset();
-  } catch {
-    status.textContent = 'E-mail ou senha inválidos, ou autenticação indisponível.';
-  }
-};
 
 byId('logout').onclick = () => signOut(auth).catch(showError);
 
