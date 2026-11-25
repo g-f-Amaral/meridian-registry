@@ -7,6 +7,10 @@ const dialog = byId('contractDialog');
 
 function showView(view) {
   for (const id of ['board', 'editor', 'companies']) byId(id).hidden = id !== view;
+  for (const [id, section] of [['boardButton', 'board'], ['editorButton', 'editor'], ['companyButton', 'companies']]) {
+    if (section === view) byId(id).setAttribute('aria-current', 'page');
+    else byId(id).removeAttribute('aria-current');
+  }
   if (view === 'editor') renderPreview();
 }
 function imageUrl(value) {
@@ -24,7 +28,6 @@ function setImage(image, value, alt = '') {
   image.alt = alt;
   image.addEventListener('error', () => {
     image.hidden = true;
-    if (image.classList.contains('reference')) image.parentElement.classList.add('no-image');
   });
   image.src = url;
 }
@@ -56,13 +59,20 @@ function renderPreview() {
 function render() {
   const list = byId('contracts');
   list.replaceChildren();
-  for (const contract of read()) {
+  const contracts = read();
+  const available = contracts.filter(contract => !contract.pilot && contract.type !== 'Compulsório');
+  byId('availableCount').textContent = String(available.length).padStart(2, '0');
+  byId('availableLabel').textContent = available.length === 1 ? 'Contrato disponível' : 'Contratos disponíveis';
+  const featured = contracts.find(contract => contract.featured && !contract.pilot) ?? available[0];
+  const ordered = featured ? [featured, ...contracts.filter(contract => contract !== featured)] : contracts;
+  for (const contract of ordered) {
     const item = byId('contractSummary').content.cloneNode(true);
     populateHeader(item, contract);
+    item.querySelector('article').classList.toggle('featured', contract === featured);
     populateDetails(item.querySelector('dl'), contract);
     const button = item.querySelector('button');
     button.dataset.contractId = contract.id;
-    button.setAttribute('aria-label', 'Abrir contrato: ' + contract.title);
+    button.setAttribute('aria-label', 'Ver contrato: ' + contract.title);
     button.addEventListener('click', () => openContract(contract.id));
     list.append(item);
   }
@@ -82,7 +92,7 @@ function populateHeader(item, contract) {
 }
 
 function populateDetails(list, contract, full = false) {
-  const details = [['Local', contract.location], ['Prazo', contract.deadline], ['Recompensa', contract.reward]];
+  const details = [['Recompensa', contract.reward], ['Local', contract.location], ['Prazo', contract.deadline]];
   if (full && contract.type === 'Compulsório') details.push(['Designação', contract.authority]);
   for (const [label, value] of details) {
     if (!value) continue;
@@ -105,11 +115,9 @@ function renderCard(contract, preview = false) {
   if (!preview) get('h2').id = 'documentTitle';
   const reference = get('.reference');
   setImage(reference, contract.image, contract.imageAlt || 'Imagem de referência do contrato');
-  get('.contract-overview').classList.toggle('no-image', reference.hidden);
   get('.brief').textContent = contract.brief || 'Os objetivos aparecem aqui.';
   get('.terms-heading').textContent = headings[contract.model]?.[1] ?? 'Condições';
-  get('.terms-heading').hidden = !contract.terms;
+  get('.contract-terms').hidden = !contract.terms;
   get('.terms').textContent = contract.terms;
-  get('.terms').hidden = !contract.terms;
   return item;
 }
