@@ -11,11 +11,34 @@ function showContract(contract) {
   byId('dialogText').textContent = mandatory
     ? 'Confirma que sua equipe está ciente da designação?'
     : 'Confirma o aceite em nome da sua equipe?';
-  const receipt = byId('contractReceipt');
-  receipt.hidden = !contract.pilot;
-  receipt.textContent = contract.pilot
-    ? (mandatory ? 'Ciência confirmada por ' : 'Aceito pela equipe de teste · confirmado por ') + contract.pilot
-    : '';
+  dialog.setAttribute('aria-labelledby', 'documentTitle');
+  byId('contractReceipt').hidden = true;
+  byId('viewReceipt').hidden = !contract.pilot;
+}
+
+function showReceipt(contract) {
+  const item = byId('receiptCard').content.cloneNode(true);
+  item.querySelector('h2').textContent = contract.type === 'Compulsório' ? 'Ciência confirmada.' : 'Contrato aceito.';
+  item.querySelector('h3').textContent = contract.title;
+  const details = [['Equipe', 'Equipe de teste'], ['Confirmado por', contract.pilot], ['Remuneração acordada', contract.reward]];
+  for (const [label, value] of details) {
+    if (!value) continue;
+    const cell = document.createElement('div');
+    const term = document.createElement('dt');
+    const detail = document.createElement('dd');
+    term.textContent = label;
+    detail.textContent = value;
+    cell.append(term, detail);
+    item.querySelector('dl').append(cell);
+  }
+  byId('contractDocument').replaceChildren(item);
+  byId('contractDocument').scrollTop = 0;
+  dialog.setAttribute('aria-labelledby', 'receiptTitle');
+  confirmForm.hidden = true;
+  startConfirmation.hidden = true;
+  byId('viewReceipt').hidden = true;
+  byId('contractReceipt').hidden = false;
+  byId('receiptTitle').focus();
 }
 
 function openContract(id) {
@@ -27,6 +50,19 @@ function openContract(id) {
   dialog.showModal();
 }
 
+byId('reviewContract').onclick = () => {
+  const contract = read().find(item => item.id === pendingId);
+  if (contract) {
+    showContract(contract);
+    byId('contractDocument').scrollTop = 0;
+    byId('viewReceipt').focus();
+  }
+};
+byId('viewReceipt').onclick = () => {
+  const contract = read().find(item => item.id === pendingId);
+  if (contract?.pilot) showReceipt(contract);
+};
+byId('returnToBoard').onclick = () => dialog.close();
 byId('closeContract').onclick = () => dialog.close();
 dialog.addEventListener('close', () => {
   const trigger = Array.from(byId('contracts').querySelectorAll('button'))
@@ -110,9 +146,8 @@ confirmForm.onsubmit = event => {
     dialog.close();
     return;
   }
-  showContract(contract);
+  showReceipt(contract);
   render();
-  byId('closeContract').focus();
 };
 form.elements.image.addEventListener('input', event => event.target.setCustomValidity(''));
 window.addEventListener('storage', event => {
@@ -121,10 +156,7 @@ window.addEventListener('storage', event => {
     if (dialog.open) {
       const contract = read().find(item => item.id === pendingId);
       if (!contract) dialog.close();
-      else if (contract.pilot && byId('contractReceipt').hidden) {
-        showContract(contract);
-        byId('closeContract').focus();
-      }
+      else if (contract.pilot && (!startConfirmation.hidden || !confirmForm.hidden)) showReceipt(contract);
     }
   }
   if (event.key === companyKey) {
