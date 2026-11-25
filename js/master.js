@@ -189,6 +189,16 @@ export function mountMaster(terminal) {
     terminal.preview(draft);
   }
 
+  const pages = [...document.querySelectorAll('[data-master-page]')];
+  for (const page of pages) {
+    page.onclick = () => {
+      for (const tab of pages) {
+        byId(tab.dataset.masterPage).hidden = page !== tab;
+        tab.setAttribute('aria-pressed', String(page === tab));
+      }
+    };
+  }
+
   publishForm.addEventListener('input', renderPreview);
   publishForm.addEventListener('reset', () => queueMicrotask(renderPreview));
   byId('pilotLogout').onclick = () => signOut(auth).catch(showError);
@@ -215,6 +225,10 @@ byId('publish').onsubmit = async event => {
   }
   if (contract.closesAt && contract.closesAt.toMillis() <= Date.now()) {
     publishStatus.textContent = 'Escolha um horário futuro para o encerramento.';
+    return;
+  }
+  if (contract.logo && !/^https:\/\//i.test(contract.logo)) {
+    publishStatus.textContent = 'Use um link HTTPS para o logo da contratante.';
     return;
   }
   const button = form.querySelector('button');

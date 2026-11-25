@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meridian — Terminal de pilotos</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="player.css?v=master-terminal">
-<script type="module" src="js/player.js?v=master-terminal"></script>
+<link rel="stylesheet" href="player.css?v=master-sections">
+<script type="module" src="js/player.js?v=master-sections"></script>
 </head>
 <body>
 <header class="bar"><svg width="52" height="44" viewBox="0 0 112 96" aria-hidden="true"><g fill="#eef0e8"><path d="M56 2 81 29 56 56 31 29Z"/><path d="M27 34 52 61 27 88 2 61Z"/><path d="M85 34 110 61 85 88 60 61Z"/></g><path fill="#ff7448" d="M56 65 77 90H35Z"/></svg>
@@ -101,11 +101,17 @@
   <h1>Área do mestre</h1>
   <p id="status" role="status"></p>
 
+  <nav class="master-nav" aria-label="Seções da área do mestre">
+    <button type="button" class="secondary" data-master-page="masterContracts" aria-pressed="true">Publicar contratos</button>
+    <button type="button" class="secondary" data-master-page="masterNpcs" aria-pressed="false">NPCs</button>
+  </nav>
+<section id="masterContracts" aria-label="Publicar contratos">
 <div class="master-editor">
 <form id="publish" class="pilot-profile">
 <h2>Publicar contrato</h2>
 <fieldset><legend>Identificação e pagamento</legend><div class="profile-fields">
 <label>Título<input name="title" required></label><label>Contratante<input name="issuer" required></label>
+<label>Logo da contratante<input name="logo" type="url" placeholder="https://…"></label>
 <label>Local<input name="location"></label><label>Recompensa<input name="reward"></label>
 </div></fieldset>
 <fieldset><legend>Inscrição e partida</legend><div class="profile-fields">
@@ -135,6 +141,8 @@
 <h2 id="previewHeading">Prévia do dossiê</h2><div id="masterPreview"></div>
 </section>
 </div>
+</section>
+<section id="masterNpcs" aria-label="NPCs" hidden>
 <form id="npc" class="pilot-profile">
 <h2>Equipes e pilotos NPC</h2>
 <label>Equipe existente<select name="teamId" id="npcTeam"><option value="">Independente</option></select></label>
@@ -149,6 +157,7 @@
 <button>Registrar aceite</button>
 </form>
 
+</section>
 </template>
 </body>
 </html>

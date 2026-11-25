@@ -51,3 +51,16 @@
 .npc-toggle input { width: auto; accent-color: var(--accent); }
 #npcRoster ul li + li { border-top: 1px solid var(--line); }
 @media (max-width: 1100px) { .master-editor { grid-template-columns: 1fr; } }
+
+.master-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-block: 1.2rem;
+  padding-bottom: .9rem;
+  border-bottom: 1px solid var(--line);
+}
+.master-nav [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.issuer-with-logo { display: flex; align-items: center; gap: .65rem; }
+.issuer-with-logo .contract-logo { width: 2rem; height: 2rem; object-fit: contain; flex: 0 0 auto; }
+.dossier-issuer .contract-logo { width: 2.6rem; height: 2.6rem; }

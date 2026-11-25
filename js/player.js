@@ -110,7 +110,9 @@ function renderContracts() {
     const card = element('article', '', contract === featured ? 'contract-summary featured' : 'contract-summary');
     card.dataset.type = contract.type;
     const intro = element('div');
-    intro.append(element('p', contract.issuer, 'issuer'), element('h2', contract.title),
+    const issuer = element('p', contract.issuer, 'issuer');
+    addIssuerLogo(issuer, contract.logo);
+    intro.append(issuer, element('h2', contract.title),
       element('span', contract.type + ' · ' + status(contract), 'chip'));
     const side = element('div', '', 'summary-side');
     const button = element('button', 'Ver contrato ↗', 'secondary');
@@ -140,6 +142,14 @@ function publicImage(source, alt) {
   } catch {
     return null;
   }
+}
+
+function addIssuerLogo(node, source) {
+  const logo = publicImage(source, '');
+  if (!logo || !node) return;
+  logo.className = 'contract-logo';
+  node.classList.add('issuer-with-logo');
+  node.prepend(logo);
 }
 
 function renderDossier() {
@@ -186,11 +196,12 @@ function buildDossier(contract, preview) {
 
   const sidebar = element('aside', '', 'contract-overview');
   sidebar.append(details([
-    ['Remuneração total', contract.reward, 'contract-reward'], ['Contratante', contract.issuer],
+    ['Remuneração total', contract.reward, 'contract-reward'], ['Contratante', contract.issuer, 'dossier-issuer'],
     ['Critério', {cooperative: 'Cooperativo · por entrega', competitive: 'Competitivo · primeiro a cumprir'}[contract.rewardMode]],
     ['Ameaça', contract.threat, 'contract-threat'], ['Efetivo sugerido', contract.crew],
     ['Janela de partida', contract.deadline], ['Origem da obrigação', contract.authority]
   ]));
+  addIssuerLogo(sidebar.querySelector('.dossier-issuer dd'), contract.logo);
   if (contract.closesAt) sidebar.append(preview ? element('p', countdown(contract), 'section-label') : clock(contract));
   const registrations = Object.values(contract.registrations ?? {});
   if (contract.open || registrations.length) {
@@ -580,7 +591,7 @@ byId('dossierLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=shared-terminal').then(({ mountMaster }) => {
+  import('./master.js?v=master-sections').then(({ mountMaster }) => {
     mountMaster({
       show: showMaster,
       hide() {
