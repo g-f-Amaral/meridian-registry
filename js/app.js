@@ -1,4 +1,50 @@
 let pendingId;
+const confirmForm = byId('confirmForm');
+const startConfirmation = byId('startConfirmation');
+
+function showContract(contract) {
+  const mandatory = contract.type === 'Compulsório';
+  byId('contractDocument').replaceChildren(renderCard(contract));
+  confirmForm.hidden = true;
+  startConfirmation.hidden = Boolean(contract.pilot);
+  startConfirmation.textContent = mandatory ? 'Confirmar ciência' : 'Aceitar contrato';
+  byId('dialogText').textContent = mandatory
+    ? 'Confirma que sua equipe está ciente da designação?'
+    : 'Confirma o aceite em nome da sua equipe?';
+  const receipt = byId('contractReceipt');
+  receipt.hidden = !contract.pilot;
+  receipt.textContent = contract.pilot
+    ? (mandatory ? 'Ciência confirmada por ' : 'Aceito pela equipe de teste · confirmado por ') + contract.pilot
+    : '';
+}
+
+function openContract(id) {
+  const contract = read().find(item => item.id === id);
+  if (!contract) return;
+  pendingId = id;
+  showContract(contract);
+  byId('contractDocument').scrollTop = 0;
+  dialog.showModal();
+}
+
+byId('closeContract').onclick = () => dialog.close();
+dialog.addEventListener('close', () => {
+  const trigger = Array.from(byId('contracts').querySelectorAll('button'))
+    .find(button => button.dataset.contractId === pendingId);
+  trigger?.focus({preventScroll: true});
+  pendingId = undefined;
+});
+startConfirmation.onclick = () => {
+  startConfirmation.hidden = true;
+  confirmForm.hidden = false;
+  confirmForm.elements.pilot.value = readPilot();
+  confirmForm.elements.pilot.focus();
+};
+byId('cancelConfirmation').onclick = () => {
+  confirmForm.hidden = true;
+  startConfirmation.hidden = false;
+  startConfirmation.focus();
+};
 
 byId('boardButton').onclick = () => showView('board');
 byId('editorButton').onclick = () => showView('editor');
@@ -44,8 +90,7 @@ form.onsubmit = event => {
   render();
   showView('board');
 };
-byId('confirmForm').onsubmit = event => {
-  if (event.submitter?.value !== 'confirm') return;
+confirmForm.onsubmit = event => {
   event.preventDefault();
   const input = event.currentTarget.elements.pilot;
   const pilot = input.value.trim();
@@ -61,12 +106,27 @@ byId('confirmForm').onsubmit = event => {
     savePilot(pilot);
     save(contracts);
   }
-  dialog.close();
+  if (!contract) {
+    dialog.close();
+    return;
+  }
+  showContract(contract);
   render();
+  byId('closeContract').focus();
 };
 form.elements.image.addEventListener('input', event => event.target.setCustomValidity(''));
 window.addEventListener('storage', event => {
-  if (event.key === key) render();
+  if (event.key === key) {
+    render();
+    if (dialog.open) {
+      const contract = read().find(item => item.id === pendingId);
+      if (!contract) dialog.close();
+      else if (contract.pilot && byId('contractReceipt').hidden) {
+        showContract(contract);
+        byId('closeContract').focus();
+      }
+    }
+  }
   if (event.key === companyKey) {
     updateCompanies();
     renderPreview();
