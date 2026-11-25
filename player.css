@@ -28,3 +28,26 @@
 .roster-role { color: var(--success); font: .72rem var(--mono); text-transform: uppercase; }
 .profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: .75rem; }
 @media (max-width: 560px) { #roster li { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.master-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 2rem);
+  align-items: start;
+}
+.master-editor fieldset { min-width: 0; border: 0; border-top: 1px solid var(--line); padding: .8rem 0; margin: .6rem 0 1.3rem; }
+.master-editor legend { padding-right: .75rem; color: var(--accent); font: .76rem var(--mono); text-transform: uppercase; }
+.master-editor textarea { resize: vertical; }
+.master-preview { margin-block: 1.25rem; padding: 1.15rem; border: 1px solid var(--line); background: var(--bg); }
+.master-preview > h2 { margin: 0 0 1.5rem; font: .8rem var(--mono); color: var(--muted); text-transform: uppercase; }
+.master-preview .contract-paper h2 { font-size: clamp(2rem, 4vw, 3rem); }
+.master-preview .dossier-grid { grid-template-columns: 1fr; }
+#npcRoster, #npcRoster ul { list-style: none; padding: 0; }
+#npcRoster > li { border: 1px solid var(--line); margin-top: .8rem; }
+#npcRoster ul { padding-left: 1.1rem; margin: 0; background: var(--bg); }
+.npc-row { display: flex; justify-content: space-between; align-items: center; gap: .7rem; padding: .65rem .9rem; }
+.npc-row h3 { margin: 0; font: 700 1.35rem var(--display); }
+.npc-toggle { display: flex; align-items: center; gap: .5rem; font: .75rem var(--mono); }
+.npc-toggle input { width: auto; accent-color: var(--accent); }
+#npcRoster ul li + li { border-top: 1px solid var(--line); }
+@media (max-width: 1100px) { .master-editor { grid-template-columns: 1fr; } }

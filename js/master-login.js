@@ -51,7 +51,7 @@ form.onsubmit = async event => {
       return;
     }
     form.elements.password.value = '';
-    location.replace('master.html');
+    location.replace('player.html?modo=mestre');
   } catch (error) {
     status.textContent = loginError(error);
   } finally {

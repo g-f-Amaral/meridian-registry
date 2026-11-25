@@ -15,6 +15,7 @@ const acceptButton = byId('confirmAccept');
 let db;
 let auth;
 let identity;
+const masterMode = new URLSearchParams(location.search).get('modo') === 'mestre';
 let accessMode;
 const profileForm = byId('pilotProfile');
 let invitedTeam;
@@ -39,6 +40,7 @@ function isMandatory(contract) {
 }
 
 function registrationKey() {
+  if (masterMode) return '';
   return identity.teamId ? 'team:' + identity.teamId : 'pilot:' + identity.id;
 }
 
@@ -50,6 +52,7 @@ function registrationBlocked(contract) {
 }
 
 function canAccept(contract) {
+  if (masterMode) return false;
   const audience = identity.teamId ? 'teams' : 'solo';
   return !identity.npc && !contract.acceptedBy && !registrationBlocked(contract)
     && (contract.audience === 'both' || (contract.audience ?? 'teams') === audience)
@@ -79,7 +82,7 @@ function status(contract) {
   if (contract.open) return Object.hasOwn(contract.registrations ?? {}, registrationKey()) ? 'Inscrição confirmada' : 'Inscrições abertas';
   if (contract.acceptedBy || entries.length) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
   if (isMandatory(contract)) return 'Designado';
-  return canAccept(contract) ? 'Disponível' : 'Indisponível para você';
+  return (masterMode || canAccept(contract)) ? 'Disponível' : 'Indisponível para você';
 }
 
 function details(entries) {
@@ -95,7 +98,9 @@ function details(entries) {
 
 function renderContracts() {
   const items = [...contracts.values()];
-  const open = items.filter(contract => canAccept(contract) && !isMandatory(contract));
+  const open = items.filter(contract => !isMandatory(contract) && (masterMode
+    ? ['Disponível', 'Inscrições abertas'].includes(status(contract))
+    : canAccept(contract)));
   const featured = open.find(contract => contract.featured) ?? open[0];
   const ordered = featured ? [featured, ...items.filter(contract => contract !== featured)] : items;
   byId('openCount').textContent = String(open.length).padStart(2, '0');
@@ -144,9 +149,13 @@ function renderDossier() {
     return;
   }
 
+  byId('dossier').replaceChildren(buildDossier(contract, false));
+}
+
+function buildDossier(contract, preview) {
   const card = element('article', '', 'contract-paper');
-  const title = element('h2', contract.title);
-  title.id = 'dossierTitle';
+  const title = element('h2', contract.title || 'Título do contrato');
+  if (!preview) title.id = 'dossierTitle';
   card.append(element('p', 'Dossiê de operação', 'section-label'), title);
   if (contract.location) card.append(element('p', contract.location, 'dossier-location'));
   card.append(element('span', contract.type + ' · ' + status(contract), 'chip'));
@@ -182,7 +191,7 @@ function renderDossier() {
     ['Ameaça', contract.threat, 'contract-threat'], ['Efetivo sugerido', contract.crew],
     ['Janela de partida', contract.deadline], ['Origem da obrigação', contract.authority]
   ]));
-  if (contract.closesAt) sidebar.append(clock(contract));
+  if (contract.closesAt) sidebar.append(preview ? element('p', countdown(contract), 'section-label') : clock(contract));
   const registrations = Object.values(contract.registrations ?? {});
   if (contract.open || registrations.length) {
     const list = element('ul');
@@ -212,11 +221,11 @@ function renderDossier() {
     const receipt = status(contract) + ' · ' + contract.acceptedBy;
     const ownTeam = contract.acceptedTeam === identity.teamId;
     sidebar.append(element('p', ownTeam ? receipt + ' / ' + byId('teamName').textContent : receipt, 'dossier-receipt'));
-    confirmation.hidden = true;
+    if (!preview) confirmation.hidden = true;
   }
   columns.append(copy, sidebar);
   card.append(columns);
-  byId('dossier').replaceChildren(card);
+  return card;
 }
 
 byId('closeDossier').onclick = () => dialog.close();
@@ -282,11 +291,39 @@ for (const button of document.querySelectorAll('[data-panel]')) {
   };
 }
 
+function renderDispatches(items) {
+  items.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0));
+  byId('bulletins').replaceChildren(...items.map(message => {
+    const card = element('article', '', 'transmission');
+    if (message.channel) card.append(element('p', message.channel, 'section-label'));
+    card.append(element('h2', message.title), element('p', message.body));
+    if (message.inUniverseDate) card.append(element('p', message.inUniverseDate, 'section-label'));
+    return card;
+  }));
+  if (!items.length) byId('bulletins').textContent = 'Nenhuma transmissão no canal da Omninet.';
+}
+
+function showMaster() {
+  identity = {callsign: 'Amaral', npc: true};
+  byId('access').hidden = true;
+  byId('playerTerminal').hidden = false;
+  byId('pilotLogout').hidden = false;
+  byId('masterNav').hidden = false;
+  byId('sessionLabel').textContent = 'Sessão do mestre';
+  byId('pilotName').textContent = 'Amaral';
+  byId('teamName').textContent = 'Administração';
+  byId('rosterTitle').textContent = 'Equipes Meridian';
+  byId('teamLabel').textContent = 'Manifesto de companhias';
+  document.querySelector('[data-panel="team"]').textContent = 'Equipes';
+  byId('pilotProfile').hidden = true;
+}
+
 async function openTerminal(profile) {
   identity = profile;
   const team = identity.teamId ? await getDoc(doc(db, 'teams', identity.teamId)) : null;
   if (team && !team.exists()) throw new Error('missing-team');
   const teamName = team?.data().name ?? 'Mercenário independente';
+  identity.npc = Boolean(profile.npc || team?.data().npc);
   byId('pilotName').textContent = identity.callsign;
   byId('teamName').textContent = teamName;
   byId('rosterTitle').textContent = teamName;
@@ -326,16 +363,7 @@ async function openTerminal(profile) {
       }));
     }, reportError)] : []),
     onSnapshot(collection(db, 'dispatches'), snapshot => {
-      const items = snapshot.docs.map(entry => entry.data());
-      items.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0));
-      byId('bulletins').replaceChildren(...items.map(message => {
-        const card = element('article', '', 'transmission');
-        if (message.channel) card.append(element('p', message.channel, 'section-label'));
-        card.append(element('h2', message.title), element('p', message.body));
-        if (message.inUniverseDate) card.append(element('p', message.inUniverseDate, 'section-label'));
-        return card;
-      }));
-      if (!items.length) byId('bulletins').textContent = 'Nenhuma transmissão no canal da Omninet.';
+      renderDispatches(snapshot.docs.map(entry => entry.data()));
     }, reportError)
   ];
 }
@@ -550,7 +578,31 @@ byId('pilotLogout').onclick = exitPilot;
 byId('dossierLogout').onclick = exitPilot;
 
 byId('retryAccess').onclick = () => location.reload();
-if (!firebaseConfig) {
+if (masterMode) {
+  byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
+  import('./master.js?v=shared-terminal').then(({ mountMaster }) => {
+    mountMaster({
+      show: showMaster,
+      hide() {
+        identity = undefined;
+        byId('playerTerminal').hidden = true;
+        byId('pilotLogout').hidden = true;
+        byId('access').hidden = false;
+        if (dialog.open) dialog.close();
+      },
+      contracts(records) {
+        contracts = new Map(records.map(record => [record.id, record]));
+        renderContracts();
+        if (dialog.open) renderDossier();
+      },
+      dispatches: renderDispatches,
+      teams(records) {
+        byId('roster').replaceChildren(...records.map(team => element('li', team.name)));
+      },
+      preview(contract) { byId('masterPreview').replaceChildren(buildDossier(contract, true)); }
+    });
+  }).catch(() => { accessStatus.textContent = 'Não foi possível abrir a área do mestre.'; });
+} else if (!firebaseConfig) {
   accessStatus.textContent = 'Terminal indisponível. O registro Meridian ainda não foi conectado.';
 } else {
   try {

@@ -115,6 +115,16 @@ service cloud.firestore {
       allow create, update: if master();
     }
 
+    function playerCanAccept() {
+      let teamId = pilot().teamId;
+      return !pilot().get('npc', false) && (teamId == '' || !teamIsNpc(teamId));
+    }
+
+    function teamIsNpc(teamId) {
+      let path = /databases/$(db)/documents/teams/$(teamId);
+      return exists(path) && get(path).data.get('npc', false);
+    }
+
     function registrationOpen() {
       return resource.data.get('closesAt', null) == null || request.time < resource.data.closesAt;
     }
@@ -147,7 +157,7 @@ service cloud.firestore {
     match /contracts/{id} {
       allow read: if enrolled() || master();
       allow create, update: if master();
-      allow update: if enrolled() && pilot().get('npc', false) == false
+      allow update: if enrolled() && playerCanAccept()
         && !resource.data.keys().hasAny(['acceptedBy'])
         && registrationOpen()
         && (resource.data.get('assignedTeam', '') == '' || resource.data.assignedTeam == pilot().teamId)

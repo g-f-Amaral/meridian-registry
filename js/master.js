@@ -9,6 +9,8 @@ const auth = getAuth(app);
 const byId = id => document.getElementById(id);
 const status = byId('status');
 let subscriptions = [];
+const publishForm = byId('publish');
+const publishStatus = byId('publishStatus');
 let teams = [];
 let pilots = [];
 let contracts = [];
@@ -23,21 +25,72 @@ function renderRegistry() {
   const options = teams.map(team => [team.id, team.name]);
   selectOptions(byId('assignedTeam'), [['', 'Nenhuma'], ...options]);
   selectOptions(byId('npcTeam'), [['', 'Independente'], ...options]);
-  const entries = [...teams.map(team => ['teams', team, team.name]), ...pilots.map(pilot => ['pilots', pilot, pilot.callsign])];
-  byId('npcRoster').replaceChildren(...entries.map(([path, entry, name]) => {
-    const row = document.createElement('li');
-    const button = document.createElement('button');
-    button.className = 'secondary';
-    button.textContent = entry.npc ? 'Marcar como jogador' : 'Marcar como NPC';
-    button.onclick = () => updateDoc(doc(db, path, entry.id), {npc: !entry.npc}).catch(showError);
-    row.append((path === 'teams' ? 'Equipe · ' : 'Piloto · ') + name + ' ', button);
-    return row;
-  }));
+  const roster = byId('npcRoster');
+  roster.replaceChildren();
+  for (const team of teams) {
+    const group = rosterGroup(team.name, npcControl('teams', team, false));
+    for (const pilot of pilots.filter(entry => entry.teamId === team.id)) {
+      group.list.append(pilotRow(pilot, Boolean(team.npc)));
+    }
+    if (!group.list.childElementCount) group.list.append(Object.assign(document.createElement('li'), {textContent: 'Nenhum piloto cadastrado.'}));
+    roster.append(group.row);
+  }
+  const unattached = pilots.filter(pilot => !teams.some(team => team.id === pilot.teamId));
+  if (unattached.length) {
+    const group = rosterGroup('Independentes e pilotos sem equipe cadastrada');
+    for (const pilot of unattached) group.list.append(pilotRow(pilot, false));
+    roster.append(group.row);
+  }
   selectOptions(byId('npcParticipant'), [
     ['', 'Selecione'],
     ...teams.filter(team => team.npc).map(team => ['team:' + team.id, team.name]),
     ...pilots.filter(pilot => pilot.npc && !pilot.teamId).map(pilot => ['pilot:' + pilot.id, pilot.callsign])
   ]);
+}
+
+function npcControl(path, record, inherited) {
+  const label = document.createElement('label');
+  label.className = 'npc-toggle';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = Boolean(record.npc || inherited);
+  input.disabled = inherited;
+  input.onchange = async () => {
+    input.disabled = true;
+    try {
+      await updateDoc(doc(db, path, record.id), {npc: input.checked});
+    } catch (error) {
+      input.checked = Boolean(record.npc);
+      showError(error);
+    } finally {
+      input.disabled = false;
+    }
+  };
+  label.append(input, inherited ? 'NPC pela equipe' : 'NPC');
+  input.setAttribute('aria-label', 'NPC: ' + (record.name ?? record.callsign));
+  return label;
+}
+
+function rosterGroup(title, control) {
+  const row = document.createElement('li');
+  const heading = document.createElement('div');
+  const name = document.createElement('h3');
+  const list = document.createElement('ul');
+  name.textContent = title;
+  heading.className = 'npc-row';
+  heading.append(name);
+  if (control) heading.append(control);
+  row.append(heading, list);
+  return {row, list};
+}
+
+function pilotRow(pilot, inherited) {
+  const row = document.createElement('li');
+  const name = document.createElement('span');
+  name.textContent = pilot.callsign;
+  row.className = 'npc-row';
+  row.append(name, npcControl('pilots', pilot, inherited));
+  return row;
 }
 
 function callsignKey(name) {
@@ -96,61 +149,83 @@ function watch(path, callback) {
   return onSnapshot(collection(db, path), snapshot => callback(snapshot.docs.map(entry => ({...entry.data(), id: entry.id}))), showError);
 }
 
-onAuthStateChanged(auth, async user => {
-  for (const stop of subscriptions) stop();
-  subscriptions = [];
-  byId('admin').hidden = true;
-  byId('logout').hidden = true;
-  if (!user) {
-    location.replace('master-login.html');
-    return;
-  }
-  try {
-    const access = await getDoc(doc(db, 'masters', user.uid));
-    if (auth.currentUser?.uid !== user.uid) return;
-    if (!access.exists()) {
-      await signOut(auth);
+export function mountMaster(terminal) {
+  onAuthStateChanged(auth, async user => {
+    for (const stop of subscriptions) stop();
+    subscriptions = [];
+    terminal.hide();
+    if (!user) {
+      location.replace('master-login.html');
       return;
     }
-    status.textContent = '';
-    byId('admin').hidden = false;
-    byId('logout').hidden = false;
-    subscriptions = [
-      watch('teams', records => { teams = records; renderRegistry(); }),
-      watch('pilots', records => { pilots = records; renderRegistry(); }),
-      watch('contracts', records => {
-        contracts = records;
-        selectOptions(byId('npcContract'), [['', 'Selecione'], ...contracts.map(contract => [contract.id, contract.title])]);
-      })
-    ];
-  } catch (error) { showError(error); }
-});
+    try {
+      const access = await getDoc(doc(db, 'masters', user.uid));
+      if (auth.currentUser?.uid !== user.uid) return;
+      if (!access.exists()) {
+        await signOut(auth);
+        return;
+      }
+      status.textContent = '';
+      terminal.show();
+      renderPreview();
+      subscriptions = [
+        watch('teams', records => { teams = records; renderRegistry(); terminal.teams(records); }),
+        watch('pilots', records => { pilots = records; renderRegistry(); }),
+        watch('contracts', records => {
+          contracts = records;
+          terminal.contracts(records);
+          selectOptions(byId('npcContract'), [['', 'Selecione'], ...contracts.map(contract => [contract.id, contract.title])]);
+        }),
+        watch('dispatches', terminal.dispatches)
+      ];
+    } catch {
+      byId('accessStatus').textContent = 'Não foi possível verificar a permissão de mestre.';
+      byId('retryAccess').hidden = false;
+    }
+  });
 
-byId('logout').onclick = () => signOut(auth).catch(showError);
+  function renderPreview() {
+    const draft = readDraft();
+    terminal.preview(draft);
+  }
+
+  publishForm.addEventListener('input', renderPreview);
+  publishForm.addEventListener('reset', () => queueMicrotask(renderPreview));
+  byId('pilotLogout').onclick = () => signOut(auth).catch(showError);
+  byId('dossierLogout').onclick = byId('pilotLogout').onclick;
+}
+
+function readDraft() {
+  const {closesAt, ...values} = Object.fromEntries(new FormData(publishForm));
+  const deadline = closesAt ? new Date(closesAt) : null;
+  return {
+    ...values, open: Boolean(values.open), featured: Boolean(values.featured),
+    capacity: values.open ? Number(values.capacity) : 0, registrations: {},
+    closesAt: deadline && Number.isFinite(deadline.getTime()) ? Timestamp.fromDate(deadline) : null
+  };
+}
 
 byId('publish').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
-  const {closesAt, ...contract} = Object.fromEntries(new FormData(form));
+  const contract = readDraft();
   if (contract.type === 'Compulsório' && (!contract.assignedTeam || contract.audience === 'solo')) {
-    status.textContent = 'Escolha a equipe designada para o contrato compulsório.';
+    publishStatus.textContent = 'Escolha a equipe designada para o contrato compulsório.';
     return;
   }
-  const deadline = closesAt ? new Date(closesAt) : null;
-  if (deadline && (!Number.isFinite(deadline.getTime()) || deadline.getTime() <= Date.now())) {
-    status.textContent = 'Escolha um horário futuro para o encerramento.';
+  if (contract.closesAt && contract.closesAt.toMillis() <= Date.now()) {
+    publishStatus.textContent = 'Escolha um horário futuro para o encerramento.';
     return;
   }
   const button = form.querySelector('button');
   button.disabled = true;
   try {
-    await addDoc(collection(db, 'contracts'), {
-      ...contract, open: Boolean(contract.open), featured: Boolean(contract.featured),
-      capacity: Number(contract.capacity), registrations: {}, closesAt: deadline ? Timestamp.fromDate(deadline) : null
-    });
+    await addDoc(collection(db, 'contracts'), contract);
     form.reset();
-    status.textContent = 'Contrato publicado.';
-  } catch (error) { showError(error); }
+    publishStatus.textContent = 'Contrato publicado.';
+  } catch {
+    publishStatus.textContent = 'Não foi possível publicar o contrato.';
+  }
   finally { button.disabled = false; }
 };
 
