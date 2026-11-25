@@ -9,3 +9,22 @@
 #acceptStatus { flex-basis: 100%; }
 .dossier-receipt { color: var(--success); margin-top: 1.5rem; }
 .transmission p { white-space: pre-wrap; }
+
+.access-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.password-animation { display: grid; gap: .3rem; margin: .8rem 0; font: .8rem var(--mono); color: var(--muted); }
+.password-animation output { color: var(--accent); letter-spacing: .3em; min-height: 1.3rem; }
+.sidebar-sector { background: var(--panel); border: 1px solid var(--line); border-left: 2px solid var(--accent); padding: .85rem; }
+.pilot-team { display: grid; gap: .2rem; border-top: 1px solid var(--line); margin-top: .75rem; padding-top: .6rem; }
+.pilot-team > span:first-child { font: .68rem var(--mono); color: var(--muted); text-transform: uppercase; }
+.sidebar-footer { display: grid; gap: .6rem; }
+.secure-channel { color: var(--success); }
+.team-invite, .pilot-profile { border: 1px solid var(--line); background: var(--panel); padding: 1.2rem; margin-block: 1.25rem; }
+.team-invite { background: var(--selected); }
+.team-invite h2, .pilot-profile h2 { margin-top: 0; font-family: var(--display); font-size: 1.8rem; }
+.roster-heading { margin-top: 1.6rem; }
+#roster li { display: grid; grid-template-columns: minmax(0, 1.3fr) .5fr minmax(0, 1fr) auto; gap: .8rem; align-items: center; }
+#roster small { display: block; }
+#roster li > * { overflow-wrap: anywhere; }
+.roster-role { color: var(--success); font: .72rem var(--mono); text-transform: uppercase; }
+.profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: .75rem; }
+@media (max-width: 560px) { #roster li { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

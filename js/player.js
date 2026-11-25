@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/fireba
 import { getAuth, onAuthStateChanged, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {
   collection, doc, getDoc, getFirestore, onSnapshot, query, runTransaction,
-  serverTimestamp, where, writeBatch
+  serverTimestamp, updateDoc, where, writeBatch
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -15,7 +15,8 @@ const acceptButton = byId('confirmAccept');
 let db;
 let auth;
 let identity;
-let registering = false;
+let accessMode;
+const profileForm = byId('pilotProfile');
 let invitedTeam;
 const inviteCode = new URLSearchParams(location.search).get('convite')?.trim();
 let activeContract;
@@ -30,7 +31,7 @@ function element(tag, content, className) {
 }
 
 function reportError() {
-  byId('terminalStatus').textContent = 'Falha na comunicação com o registro de Autarch.';
+  byId('terminalStatus').textContent = 'Falha na comunicação com o registro Meridian.';
 }
 
 function isMandatory(contract) {
@@ -230,9 +231,13 @@ async function openTerminal(profile) {
   byId('teamName').textContent = team.data().name;
   byId('rosterTitle').textContent = team.data().name;
   byId('makeInvite').hidden = team.data().owner !== auth.currentUser.uid;
+  byId('teamInvite').hidden = byId('makeInvite').hidden;
+  profileForm.elements.realName.value = profile.realName ?? '';
+  profileForm.elements.licenseLevel.value = profile.licenseLevel ?? '';
+  profileForm.elements.mechName.value = profile.mechName ?? '';
   byId('access').hidden = true;
   byId('playerTerminal').hidden = false;
-  byId('missionStatus').textContent = 'Consultando o registro de Autarch…';
+  byId('missionStatus').textContent = 'Consultando o registro Meridian…';
   for (const stop of subscriptions) stop();
   subscriptions = [
     onSnapshot(collection(db, 'contracts'), snapshot => {
@@ -241,7 +246,17 @@ async function openTerminal(profile) {
       if (dialog.open) renderDossier();
     }, reportError),
     onSnapshot(query(collection(db, 'pilots'), where('teamId', '==', identity.teamId)), snapshot => {
-      byId('roster').replaceChildren(...snapshot.docs.map(entry => element('li', entry.data().callsign)));
+      byId('roster').replaceChildren(...snapshot.docs.map(entry => {
+        const pilot = entry.data();
+        const row = element('li');
+        const own = entry.id === auth.currentUser.uid;
+        const name = element('div');
+        name.append(element('strong', pilot.callsign));
+        if (pilot.realName) name.append(element('small', pilot.realName));
+        row.append(name, element('span', Number.isInteger(pilot.licenseLevel) ? 'LL ' + pilot.licenseLevel : 'LL —'),
+          element('span', pilot.mechName || 'Mecha —'), element('span', own ? 'Você' : 'Piloto', 'roster-role'));
+        return row;
+      }));
     }, reportError),
     onSnapshot(collection(db, 'dispatches'), snapshot => {
       const items = snapshot.docs.map(entry => entry.data());
@@ -253,23 +268,65 @@ async function openTerminal(profile) {
         if (message.inUniverseDate) card.append(element('p', message.inUniverseDate, 'section-label'));
         return card;
       }));
-      if (!items.length) byId('bulletins').textContent = 'Nenhuma transmissão no canal de Autarch.';
+      if (!items.length) byId('bulletins').textContent = 'Nenhuma transmissão no canal da Omninet.';
     }, reportError)
   ];
 }
 
-byId('registerTeam').onclick = () => {
-  registering = !registering;
-  const teamInput = enroll.elements.team;
+function showAccess(mode, message = '') {
+  accessMode = mode;
+  const registering = mode === 'register';
+  const titles = {register: 'Registrar equipe', login: 'Identifique-se', invite: 'Você foi convocado'};
+  byId('accessTitle').textContent = titles[mode] ?? 'Terminal Meridian';
+  byId('accessActions').hidden = Boolean(mode);
+  enroll.hidden = !mode;
   byId('teamField').hidden = !registering;
-  teamInput.disabled = !registering;
-  teamInput.required = registering;
-  byId('inviteField').hidden = registering;
-  enroll.elements.invite.disabled = registering;
-  byId('registerTeam').textContent = registering ? 'Tenho um convite' : 'Registrar equipe';
-  byId('enrollSubmit').textContent = registering ? 'Criar equipe' : 'Entrar na equipe';
-  accessStatus.textContent = registering ? 'Escolha o nome da equipe e o seu codinome.' : 'Informe o codinome e o convite da sua equipe.';
-  (registering ? teamInput : enroll.elements.callsign).focus();
+  enroll.elements.team.disabled = !registering;
+  enroll.elements.team.required = registering;
+  byId('enrollSubmit').textContent = registering ? 'Criar equipe' : 'Entrar';
+  byId('passwordAnimation').hidden = true;
+  accessStatus.textContent = message;
+  if (mode) (registering ? enroll.elements.team : enroll.elements.callsign).focus();
+}
+
+byId('registerTeam').onclick = () => showAccess('register', 'Escolha o nome da equipe e o seu codinome.');
+byId('loginPilot').onclick = () => showAccess('login', 'Informe o codinome registrado neste navegador.');
+byId('backToAccess').onclick = () => showAccess(invitedTeam ? 'invite' : undefined,
+  invitedTeam ? 'Convite para ' + invitedTeam + '.' : '');
+
+async function animateAccess() {
+  const animation = byId('passwordAnimation');
+  const output = animation.querySelector('output');
+  animation.hidden = false;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    output.textContent = '••••••••';
+    return;
+  }
+  for (let count = 1; count <= 8; count++) {
+    output.textContent = '•'.repeat(count);
+    await new Promise(resolve => setTimeout(resolve, 55));
+  }
+}
+
+profileForm.onsubmit = async event => {
+  event.preventDefault();
+  const values = new FormData(profileForm);
+  const rawLevel = values.get('licenseLevel');
+  const button = profileForm.querySelector('button');
+  const status = byId('profileStatus');
+  button.disabled = true;
+  try {
+    await updateDoc(doc(db, 'pilots', auth.currentUser.uid), {
+      realName: values.get('realName').trim(),
+      mechName: values.get('mechName').trim(),
+      licenseLevel: rawLevel === '' ? null : Number(rawLevel)
+    });
+    status.textContent = 'Ficha atualizada.';
+  } catch {
+    status.textContent = 'Não foi possível salvar a ficha. Tente novamente.';
+  } finally {
+    button.disabled = false;
+  }
 };
 
 byId('makeInvite').onclick = async event => {
@@ -305,11 +362,12 @@ enroll.onsubmit = async event => {
   event.preventDefault();
   const data = new FormData(enroll);
   const callsign = data.get('callsign').trim();
-  const code = invitedTeam ? inviteCode : data.get('invite')?.trim();
+  const registering = accessMode === 'register';
+  const code = inviteCode;
   const name = data.get('team')?.trim().replace(/\s+/g, ' ');
   const teamKey = name?.toLowerCase();
-  if (!callsign || (!registering && !/^[A-Za-z0-9_-]{16,128}$/.test(code ?? ''))) {
-    accessStatus.textContent = 'Confira o codinome e o código do convite.';
+  if (!callsign) {
+    accessStatus.textContent = 'Informe seu codinome.';
     return;
   }
   if (registering && !/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}$/.test(teamKey ?? '')) {
@@ -318,12 +376,23 @@ enroll.onsubmit = async event => {
   }
   const button = enroll.querySelector('button');
   button.disabled = true;
+  byId('backToAccess').disabled = true;
   try {
     const uid = auth.currentUser.uid;
     const profileRef = doc(db, 'pilots', uid);
     const existing = await getDoc(profileRef);
     if (existing.exists()) {
-      await openTerminal(existing.data());
+      const profile = existing.data();
+      if (callsign.toLowerCase() !== profile.callsign.toLowerCase()) {
+        accessStatus.textContent = 'Este codinome não corresponde ao piloto registrado neste navegador.';
+        return;
+      }
+      await animateAccess();
+      await openTerminal(profile);
+      return;
+    }
+    if (accessMode === 'login') {
+      accessStatus.textContent = 'Nenhum piloto registrado neste navegador. Registre uma equipe ou abra o convite da sua equipe.';
       return;
     }
     if (registering) {
@@ -341,6 +410,7 @@ enroll.onsubmit = async event => {
           : 'O terminal não conseguiu registrar a equipe. Tente novamente.';
         return;
       }
+      await animateAccess();
       await openTerminal({callsign, teamId: teamKey});
       return;
     }
@@ -351,17 +421,19 @@ enroll.onsubmit = async event => {
     batch.set(doc(db, 'enrollment', uid), { invite: code });
     batch.set(profileRef, { teamId, callsign });
     await batch.commit();
+    await animateAccess();
     await openTerminal({ callsign, teamId });
   } catch {
     accessStatus.textContent = 'O terminal não validou este convite. Confira o código ou tente novamente.';
   } finally {
     button.disabled = false;
+    byId('backToAccess').disabled = false;
   }
 };
 
 byId('retryAccess').onclick = () => location.reload();
 if (!firebaseConfig) {
-  accessStatus.textContent = 'Terminal indisponível. O registro de Autarch ainda não foi conectado.';
+  accessStatus.textContent = 'Terminal indisponível. O registro Meridian ainda não foi conectado.';
 } else {
   try {
     const app = initializeApp(firebaseConfig);
@@ -374,33 +446,33 @@ if (!firebaseConfig) {
           return;
         }
         const profile = await getDoc(doc(db, 'pilots', session.uid));
-        if (profile.exists()) await openTerminal(profile.data());
-        else {
-          accessStatus.textContent = 'Informe o codinome e o convite enviado pela sua equipe.';
-          byId('registerTeam').hidden = false;
-          enroll.elements.invite.value = inviteCode ?? '';
-          if (/^[A-Za-z0-9_-]{16,128}$/.test(inviteCode ?? '')) {
-            try {
-              const invite = await getDoc(doc(db, 'invites', inviteCode));
-              const team = await getDoc(doc(db, 'teams', invite.data().teamId));
-              invitedTeam = team.data().name;
-              byId('inviteField').hidden = true;
-              enroll.elements.invite.disabled = true;
-              byId('registerTeam').hidden = true;
-              accessStatus.textContent = 'Convite para ' + invitedTeam + '. Informe seu codinome para entrar.';
-            } catch {
-              accessStatus.textContent = 'Convite indisponível. Informe outro código ou registre uma equipe.';
-            }
-          }
-          enroll.hidden = false;
+        if (profile.exists()) {
+          showAccess(undefined);
+          byId('registerTeam').disabled = true;
+          enroll.elements.callsign.value = profile.data().callsign;
+          return;
+        }
+        if (!inviteCode) {
+          showAccess(undefined);
+          return;
+        }
+        try {
+          if (!/^[A-Za-z0-9_-]{16,128}$/.test(inviteCode)) throw new Error('invite');
+          const invite = await getDoc(doc(db, 'invites', inviteCode));
+          const team = await getDoc(doc(db, 'teams', invite.data().teamId));
+          invitedTeam = team.data().name;
+          showAccess('invite', 'Convite para ' + invitedTeam + '. Informe seu codinome para entrar.');
+          byId('backToAccess').hidden = true;
+        } catch {
+          showAccess(undefined, 'Convite indisponível. Solicite um novo link à sua equipe.');
         }
       } catch {
-        accessStatus.textContent = 'Não foi possível estabelecer a sessão com Autarch.';
+        accessStatus.textContent = 'Não foi possível estabelecer a sessão com a Meridian.';
         byId('retryAccess').hidden = false;
       }
     });
   } catch {
-    accessStatus.textContent = 'Não foi possível conectar ao registro de Autarch.';
+    accessStatus.textContent = 'Não foi possível conectar ao registro Meridian.';
     byId('retryAccess').hidden = false;
   }
 }

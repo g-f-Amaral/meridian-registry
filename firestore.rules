@@ -33,6 +33,14 @@ service cloud.firestore {
     match /pilots/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow read: if enrolled() && resource.data.teamId == pilot().teamId;
+      allow update: if enrolled() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['realName', 'mechName', 'licenseLevel'])
+        && request.resource.data.realName is string && request.resource.data.realName.size() <= 80
+        && request.resource.data.mechName is string && request.resource.data.mechName.size() <= 80
+        && (request.resource.data.licenseLevel == null || (
+          request.resource.data.licenseLevel is int
+          && request.resource.data.licenseLevel >= 0 && request.resource.data.licenseLevel <= 12
+        ));
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['callsign', 'teamId'])
         && request.resource.data.callsign is string

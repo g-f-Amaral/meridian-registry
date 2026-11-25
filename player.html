@@ -6,42 +6,45 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meridian — Terminal de pilotos</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="player.css">
-<script type="module" src="js/player.js?v=team-registration"></script>
+<link rel="stylesheet" href="player.css?v=pilot-profile">
+<script type="module" src="js/player.js?v=pilot-profile"></script>
 </head>
 <body>
 <header class="bar"><svg width="52" height="44" viewBox="0 0 112 96" aria-hidden="true"><g fill="#eef0e8"><path d="M56 2 81 29 56 56 31 29Z"/><path d="M27 34 52 61 27 88 2 61Z"/><path d="M85 34 110 61 85 88 60 61Z"/></g><path fill="#ff7448" d="M56 65 77 90H35Z"/></svg>
   <div><div class="brand">MERIDIAN</div><div class="sub">Rede de contratos independentes</div></div>
-  <span class="terminal-mode">Terminal de Autarch</span>
+  <span class="terminal-mode">Omninet conectada</span>
 </header>
 <main id="access" class="access-panel">
-  <p class="section-label">Autarch / Credencial de piloto</p>
-  <h1>Identifique-se</h1>
+  <p class="section-label">Rede Meridian / Credencial de piloto</p>
+  <h1 id="accessTitle">Terminal Meridian</h1>
   <p id="accessStatus" role="status">Estabelecendo conexão com o terminal…</p>
-  <button id="registerTeam" type="button" hidden>Registrar equipe</button>
+  <div id="accessActions" class="access-actions" hidden>
+    <button id="registerTeam" type="button">Registrar equipe</button>
+    <button id="loginPilot" class="secondary" type="button">Login</button>
+  </div>
   <form id="enroll" hidden>
     <label id="teamField" hidden>Nome da equipe<input name="team" maxlength="48"></label>
     <label>Codinome<input name="callsign" required maxlength="40" autocomplete="nickname"></label>
-    <label id="inviteField">Código de convite<input name="invite" required autocomplete="off" spellcheck="false"></label>
-    <button id="enrollSubmit">Entrar na equipe</button>
+    <div id="passwordAnimation" class="password-animation" hidden><span>Chave de sessão</span><output aria-hidden="true"></output></div>
+    <div class="access-actions"><button id="enrollSubmit">Entrar</button><button id="backToAccess" type="button" class="secondary">Voltar</button></div>
   </form>
   <button id="retryAccess" type="button" hidden>Reconectar</button>
 </main>
 <div class="terminal" id="playerTerminal" hidden>
   <aside class="sidebar">
-    <p class="section-label">Terminal / Autarch</p>
+    <p class="section-label">Terminal / Omninet</p>
     <nav aria-label="Terminal de pilotos">
       <button class="secondary" data-panel="missions" aria-current="page">Contratos</button>
       <button class="secondary" data-panel="team">Minha equipe</button>
       <button class="secondary" data-panel="dispatch">Transmissões</button>
     </nav>
-    <div class="sidebar-sector"><p class="section-label">Sessão de piloto</p><strong id="pilotName"></strong><p id="teamName"></p></div>
-    <footer class="sidebar-footer">Meridian v0.2 / Autarch</footer>
+    <div class="sidebar-sector"><p class="section-label">Sessão de piloto</p><strong id="pilotName"></strong><div class="pilot-team"><span>Equipe</span><span id="teamName"></span></div></div>
+    <footer class="sidebar-footer"><span class="secure-channel">Comunicação criptografada</span><span>Meridian v0.3</span></footer>
   </aside>
   <main>
     <section id="missions">
       <div class="board-heading">
-        <div><p class="section-label">Mural de operações / Autarch</p><h1>Seu próximo<br>ponto de impacto.</h1></div>
+        <div><p class="section-label">Mural de operações</p><h1>Seu próximo<br>ponto de impacto.</h1></div>
         <div class="board-count"><strong id="openCount">00</strong><span id="openLabel">Contratos disponíveis</span></div>
       </div>
       <p id="missionStatus" role="status"></p>
@@ -49,13 +52,27 @@
     </section>
     <section id="team" hidden>
       <p class="section-label">Manifesto da companhia</p><h1 id="rosterTitle"></h1>
-      <ul id="roster"></ul>
+      <div class="team-invite" id="teamInvite" hidden>
+      <h2>Reúna seus pilotos</h2>
       <button id="makeInvite" type="button" hidden>Convidar pessoas</button>
       <label id="inviteLinkLabel" hidden>Link de convite<input id="inviteLink" readonly></label>
       <p id="inviteStatus" role="status"></p>
+      </div>
+      <h2 class="section-label roster-heading">Pilotos registrados</h2>
+      <ul id="roster"></ul>
+      <form id="pilotProfile" class="pilot-profile">
+        <h2>Minha ficha</h2>
+        <div class="profile-fields">
+          <label>Nome real<input name="realName" maxlength="80"></label>
+          <label>Nível de licença<input name="licenseLevel" type="number" min="0" max="12" step="1"></label>
+          <label>Nome do mecha<input name="mechName" maxlength="80"></label>
+        </div>
+        <button>Salvar ficha</button>
+        <p id="profileStatus" role="status"></p>
+      </form>
     </section>
     <section id="dispatch" hidden>
-      <p class="section-label">Terminal / Autarch</p><h1>Transmissões</h1>
+      <p class="section-label">Terminal / Omninet</p><h1>Transmissões</h1>
       <div id="bulletins"></div>
     </section>
     <p id="terminalStatus" role="status"></p>
