@@ -39,7 +39,7 @@ function isMandatory(contract) {
 }
 
 function registrationKey() {
-  return identity.teamId ? 'team:' + identity.teamId : 'pilot:' + auth.currentUser.uid;
+  return identity.teamId ? 'team:' + identity.teamId : 'pilot:' + identity.id;
 }
 
 function registrationBlocked(contract) {
@@ -293,7 +293,7 @@ async function openTerminal(profile) {
   document.querySelector('[data-panel="team"]').textContent = team ? 'Minha equipe' : 'Meu perfil';
   byId('roster').hidden = !team;
   byId('roster').previousElementSibling.hidden = !team;
-  byId('makeInvite').hidden = team?.data().owner !== auth.currentUser.uid;
+  byId('makeInvite').hidden = team?.data().owner !== identity.id;
   byId('teamInvite').hidden = byId('makeInvite').hidden;
   profileForm.elements.realName.value = profile.realName ?? '';
   profileForm.elements.licenseLevel.value = profile.licenseLevel ?? '';
@@ -315,7 +315,7 @@ async function openTerminal(profile) {
       byId('roster').replaceChildren(...snapshot.docs.map(entry => {
         const pilot = entry.data();
         const row = element('li');
-        const own = entry.id === auth.currentUser.uid;
+        const own = entry.id === identity.id;
         const name = element('div');
         name.append(element('strong', pilot.callsign));
         if (pilot.realName) name.append(element('small', pilot.realName));
@@ -358,7 +358,7 @@ function showAccess(mode, message = '') {
 
 byId('registerTeam').onclick = () => showAccess('register', 'Escolha o nome da equipe e o seu codinome.');
 byId('registerSolo').onclick = () => showAccess('solo', 'Escolha seu codinome.');
-byId('loginPilot').onclick = () => showAccess('login', 'Informe o codinome registrado neste navegador.');
+byId('loginPilot').onclick = () => showAccess('login', 'Informe seu codinome registrado.');
 byId('backToAccess').onclick = () => showAccess(invitedTeam ? 'invite' : undefined,
   invitedTeam ? 'Convite para ' + invitedTeam + '.' : '');
 
@@ -383,7 +383,7 @@ profileForm.onsubmit = async event => {
   const status = byId('profileStatus');
   button.disabled = true;
   try {
-    await updateDoc(doc(db, 'pilots', auth.currentUser.uid), {
+    await updateDoc(doc(db, 'pilots', identity.id), {
       realName: values.get('realName').trim(),
       mechName: values.get('mechName').trim(),
       licenseLevel: rawLevel === '' ? null : Number(rawLevel)
@@ -425,6 +425,14 @@ byId('makeInvite').onclick = async event => {
   }
 };
 
+function addAlias(writer, key, uid) {
+  writer.set(doc(db, 'pilotAliases', key), {pilotId: uid});
+}
+
+function setPilotSession(writer, key, uid, pilotId) {
+  writer.set(doc(db, 'pilotSessions', uid), {key, pilotId});
+}
+
 enroll.onsubmit = async event => {
   event.preventDefault();
   const data = new FormData(enroll);
@@ -433,8 +441,8 @@ enroll.onsubmit = async event => {
   const code = inviteCode;
   const name = data.get('team')?.trim().replace(/\s+/g, ' ');
   const teamKey = name?.toLowerCase();
-  if (!callsign) {
-    accessStatus.textContent = 'Informe seu codinome.';
+  if (!callsign || callsign.includes('/') || /^(__.*__|\\.{1,2})$/.test(callsign)) {
+    accessStatus.textContent = 'Informe um codinome válido, sem barra.';
     return;
   }
   if (registering && !/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}$/.test(teamKey ?? '')) {
@@ -447,27 +455,40 @@ enroll.onsubmit = async event => {
   try {
     const uid = auth.currentUser.uid;
     const profileRef = doc(db, 'pilots', uid);
+    const key = callsign.toLowerCase();
+    const aliasRef = doc(db, 'pilotAliases', key);
+    const alias = await getDoc(aliasRef);
     const existing = await getDoc(profileRef);
-    if (existing.exists()) {
-      const profile = existing.data();
-      if (callsign.toLowerCase() !== profile.callsign.toLowerCase()) {
-        accessStatus.textContent = 'Este codinome não corresponde ao piloto registrado neste navegador.';
+    if (accessMode === 'login') {
+      const batch = writeBatch(db);
+      let pilotId = alias.data()?.pilotId;
+      if (!pilotId && existing.data()?.callsign.toLowerCase() === key) {
+        pilotId = uid;
+        addAlias(batch, key, uid);
+      }
+      if (!pilotId) {
+        accessStatus.textContent = 'Codinome não encontrado no registro Meridian.';
         return;
       }
+      setPilotSession(batch, key, uid, pilotId);
+      await batch.commit();
+      const profile = await getDoc(doc(db, 'pilots', pilotId));
       await animateAccess();
-      await openTerminal(profile);
+      await openTerminal({...profile.data(), id: pilotId});
       return;
     }
-    if (accessMode === 'login') {
-      accessStatus.textContent = 'Nenhum piloto registrado neste navegador. Registre uma equipe ou abra o convite da sua equipe.';
+    if (alias.exists() || existing.exists()) {
+      accessStatus.textContent = alias.exists() ? 'Este codinome já está registrado.' : 'Este navegador já criou um piloto. Use Login para acessar um cadastro.';
       return;
     }
     if (accessMode === 'solo') {
       const batch = writeBatch(db);
       batch.set(profileRef, {callsign, teamId: ''});
+      addAlias(batch, key, uid);
+      setPilotSession(batch, key, uid, uid);
       await batch.commit();
       await animateAccess();
-      await openTerminal({callsign, teamId: ''});
+      await openTerminal({callsign, teamId: '', id: uid});
       return;
     }
     if (registering) {
@@ -478,6 +499,8 @@ enroll.onsubmit = async event => {
           if (team.exists()) throw new Error('duplicate-team');
           transaction.set(teamRef, {name, owner: uid});
           transaction.set(profileRef, {teamId: teamKey, callsign});
+          addAlias(transaction, key, uid);
+          setPilotSession(transaction, key, uid, uid);
         });
       } catch (error) {
         accessStatus.textContent = error.message === 'duplicate-team'
@@ -486,7 +509,7 @@ enroll.onsubmit = async event => {
         return;
       }
       await animateAccess();
-      await openTerminal({callsign, teamId: teamKey});
+      await openTerminal({callsign, teamId: teamKey, id: uid});
       return;
     }
     const invite = await getDoc(doc(db, 'invites', code));
@@ -495,11 +518,13 @@ enroll.onsubmit = async event => {
     const batch = writeBatch(db);
     batch.set(doc(db, 'enrollment', uid), { invite: code });
     batch.set(profileRef, { teamId, callsign });
+    addAlias(batch, key, uid);
+    setPilotSession(batch, key, uid, uid);
     await batch.commit();
     await animateAccess();
-    await openTerminal({ callsign, teamId });
+    await openTerminal({ callsign, teamId, id: uid });
   } catch {
-    accessStatus.textContent = 'O terminal não validou este convite. Confira o código ou tente novamente.';
+    accessStatus.textContent = accessMode === 'login' ? 'Não foi possível abrir a ficha deste piloto. Tente novamente.' : 'Não foi possível concluir o cadastro. Confira o convite e o codinome.';
   } finally {
     button.disabled = false;
     byId('backToAccess').disabled = false;

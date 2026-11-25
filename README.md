@@ -28,7 +28,7 @@ Crie os documentos pelo Console do Firebase, usando os IDs e tipos abaixo. O con
 | `contracts/estacao-de-fronteira` | `title`, `issuer`, `type`, `brief`, `reward`, `location`, `deadline` (strings) |
 | `dispatches/boletim-01` | `title`, `body`, `channel`, `inUniverseDate` (strings), `publishedAt` (timestamp para ordenação) |
 
-Gere um código aleatório por equipe. O ID do documento aceita 16 a 128 caracteres entre letras, números, hífen e sublinhado. Por exemplo, no PowerShell, use `[guid]::NewGuid().ToString("N")`. Compartilhe a URL de Hosting com `/player.html?convite=SEU_CODIGO` ou envie o código em separado. O piloto escolhe o codinome no primeiro acesso. A sessão fica no navegador em que ele se cadastrou. Desativar um convite bloqueia novas entradas por ele.
+Gere um código aleatório por equipe. O ID do documento aceita 16 a 128 caracteres entre letras, números, hífen e sublinhado. Por exemplo, no PowerShell, use `[guid]::NewGuid().ToString("N")`. Compartilhe a URL de Hosting com `/player.html?convite=SEU_CODIGO` ou envie o código em separado. O piloto escolhe o codinome no primeiro acesso. O codinome é único e serve para entrar em qualquer navegador. Desativar um convite bloqueia novas entradas por ele.
 
 Para publicar um contrato, use a coleção `contracts`. Todos os pilotos cadastrados podem ler essa coleção, então mantenha rascunhos e anotações do mestre em outra coleção. Em `type`, use `Convencional`, `Compulsório` ou `Emergencial`. Para um compulsório, informe o ID da equipe em `assignedTeam`. Para uma oferta convencional, esse campo é opcional. Cada linha de `brief` vira um objetivo numerado. Os campos opcionais `situationTitle`, `situation`, `terms`, `threat`, `crew`, `authority`, `image` (URL HTTPS) e `imageAlt` complementam o dossiê. O booleano `featured` indica destaque no mural.
 
@@ -41,3 +41,9 @@ No Firebase Authentication, mantenha o acesso Anônimo e habilite também **E-ma
 Depois do deploy, abra `/master.html` e entre com a conta criada. O painel pode publicar contratos, registrar NPCs, marcar equipes ou pilotos existentes como NPCs e registrar aceites. Para a RedLine, marque a equipe como NPC antes de escolhê-la na atribuição. Para um NPC independente, crie um piloto sem equipe ou marque um independente existente como NPC.
 
 O horário informado ao publicar usa o fuso do navegador do mestre. O contador usa o relógio do visitante para exibição, e as regras aplicam o horário do servidor aos aceites feitos por jogadores. O limite de vagas é aplicado dentro da transação de aceite. Contratos antigos continuam com o fluxo exclusivo. As inscrições dos contratos novos ficam vinculadas a quem assinou no momento do aceite.
+
+## Login por codinome
+
+Em **Registros existentes** do painel do mestre, clique em **Habilitar login dos pilotos existentes** após publicar esta versão. Isso cria o índice de codinomes e mantém os IDs originais das fichas, das equipes e dos aceites. O painel informa codinomes ambíguos. Resolva os duplicados no Firestore antes de repetir a operação. Se um dos duplicados já tiver um índice, preserve o codinome do piloto referenciado pelo índice e renomeie os demais.
+
+O codinome concede acesso ao perfil de jogo, inclusive à edição e ao aceite. O painel do mestre usa credenciais próprias e autorização na coleção `masters`.

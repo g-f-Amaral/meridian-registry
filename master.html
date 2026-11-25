@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meridian — Painel do mestre</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="player.css">
-<script type="module" src="js/master.js"></script></head>
+<script type="module" src="js/master.js?v=callsign-login"></script></head>
 <body><header class="bar"><div class="brand">MERIDIAN</div><span class="terminal-mode">Painel do mestre</span></header>
 <main>
 <form id="login" class="pilot-profile">
@@ -36,7 +36,7 @@
 <label>Codinome de novo NPC<input name="callsign" maxlength="40" required></label>
 <button>Criar piloto NPC</button>
 </form>
-<div id="registry" class="pilot-profile"><h2>Registros existentes</h2><ul id="npcRoster"></ul></div>
+<div id="registry" class="pilot-profile"><h2>Registros existentes</h2><button id="indexPilots" type="button">Habilitar login dos pilotos existentes</button><p id="indexStatus" role="status"></p><ul id="npcRoster"></ul></div>
 <form id="assign" class="pilot-profile">
 <h2>Atribuir contrato a NPC</h2>
 <label>Contrato<select name="contractId" id="npcContract" required></select></label>

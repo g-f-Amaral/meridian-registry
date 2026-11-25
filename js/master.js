@@ -40,7 +40,53 @@ function renderRegistry() {
   ]);
 }
 
+function callsignKey(name) {
+  return name && !name.includes('/') && !/^(__.*__|\.{1,2})$/.test(name) ? name.toLowerCase() : '';
+}
+
+byId('indexPilots').onclick = async event => {
+  const button = event.currentTarget;
+  const output = byId('indexStatus');
+  const groups = new Map();
+  for (const pilot of pilots) {
+    const key = callsignKey(pilot.callsign?.trim());
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(pilot);
+  }
+  const conflicts = [];
+  let added = 0;
+  button.disabled = true;
+  try {
+    for (const [key, profiles] of groups) {
+      if (!key || profiles.length !== 1) {
+        conflicts.push(...profiles.map(profile => profile.callsign));
+        continue;
+      }
+      const [profile] = profiles;
+      const ref = doc(db, 'pilotAliases', key);
+      const result = await runTransaction(db, async tx => {
+        const alias = await tx.get(ref);
+        if (alias.exists()) return alias.data().pilotId === profile.id ? 'existing' : 'conflict';
+        tx.set(ref, {pilotId: profile.id});
+        return 'added';
+      });
+      if (result === 'added') added++;
+      if (result === 'conflict') conflicts.push(profile.callsign);
+    }
+    output.textContent = added + ' codinome(s) habilitado(s).' +
+      (conflicts.length ? ' Revise estes registros no Firestore: ' + conflicts.join(', ') + '.' : '');
+  } catch {
+    output.textContent = 'A atualização foi interrompida após ' + added + ' cadastro(s). Você pode executá-la novamente.';
+  } finally {
+    button.disabled = false;
+  }
+};
+
 function showError(error) {
+  if (error.message === 'duplicate-callsign') {
+    status.textContent = 'Este codinome já está registrado.';
+    return;
+  }
   status.textContent = error.message === 'unavailable'
     ? 'O contrato está encerrado, lotado ou indisponível para este participante.'
     : 'A operação falhou. Confira sua sessão e as permissões do mestre.';
@@ -122,7 +168,19 @@ byId('npc').onsubmit = async event => {
   const {callsign, teamId} = Object.fromEntries(new FormData(form));
   if (!callsign.trim()) return;
   try {
-    await addDoc(collection(db, 'pilots'), {callsign: callsign.trim(), teamId, npc: true});
+    const name = callsign.trim();
+    const key = callsignKey(name);
+    if (!key) {
+      status.textContent = 'Informe um codinome válido, sem barra.';
+      return;
+    }
+    const pilot = doc(collection(db, 'pilots'));
+    const alias = doc(db, 'pilotAliases', key);
+    await runTransaction(db, async tx => {
+      if ((await tx.get(alias)).exists()) throw new Error('duplicate-callsign');
+      tx.set(pilot, {callsign: name, teamId, npc: true});
+      tx.set(alias, {pilotId: pilot.id});
+    });
     form.reset();
     status.textContent = 'Piloto NPC registrado.';
   } catch (error) { showError(error); }

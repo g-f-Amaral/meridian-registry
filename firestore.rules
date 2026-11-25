@@ -10,8 +10,35 @@ service cloud.firestore {
       allow get: if signedIn() && request.auth.uid == uid;
     }
 
-    function enrolled() { return signedIn() && exists(profilePath()); }
-    function pilot() { return get(profilePath()).data; }
+    function aliasPath(key) { return /databases/$(db)/documents/pilotAliases/$(key); }
+    function sessionPath(uid) { return /databases/$(db)/documents/pilotSessions/$(uid); }
+    function pilotId() { return get(sessionPath(request.auth.uid)).data.pilotId; }
+    function pilot() { return get(/databases/$(db)/documents/pilots/$(pilotId())).data; }
+    function enrolled() {
+      return signedIn() && exists(sessionPath(request.auth.uid))
+        && exists(/databases/$(db)/documents/pilots/$(pilotId()));
+    }
+    function hasAlias(uid) {
+      let key = request.resource.data.callsign.lower();
+      return getAfter(aliasPath(key)).data.pilotId == uid;
+    }
+
+    match /pilotAliases/{key} {
+      allow get: if signedIn();
+      allow list: if master();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['pilotId'])
+        && (master() || request.resource.data.pilotId == request.auth.uid)
+        && getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data.callsign.lower() == key;
+    }
+
+    match /pilotSessions/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['pilotId', 'key'])
+        && request.resource.data.key is string
+        && getAfter(aliasPath(request.resource.data.key)).data.pilotId == request.resource.data.pilotId
+        && getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data.callsign.lower() == request.resource.data.key;
+    }
     function invitePath(code) { return /databases/$(db)/documents/invites/$(code); }
 
     function validInvite(uid, teamId) {
@@ -27,7 +54,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['teamId', 'active'])
         && request.resource.data.teamId == pilot().teamId
         && request.resource.data.active == true
-        && get(/databases/$(db)/documents/teams/$(pilot().teamId)).data.owner == request.auth.uid;
+        && get(/databases/$(db)/documents/teams/$(pilot().teamId)).data.owner == pilotId();
     }
 
     match /enrollment/{uid} {
@@ -38,10 +65,10 @@ service cloud.firestore {
     }
 
     match /pilots/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
+      allow get: if signedIn() && (request.auth.uid == uid || (enrolled() && pilotId() == uid));
       allow read, create, update: if master();
       allow read: if enrolled() && pilot().teamId != '' && resource.data.teamId == pilot().teamId;
-      allow update: if enrolled() && request.auth.uid == uid
+      allow update: if enrolled() && pilotId() == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['realName', 'mechName', 'licenseLevel'])
         && request.resource.data.realName is string && request.resource.data.realName.size() <= 80
         && request.resource.data.mechName is string && request.resource.data.mechName.size() <= 80
@@ -53,7 +80,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['callsign', 'teamId'])
         && request.resource.data.callsign is string
         && request.resource.data.callsign.size() <= 40
-        && request.resource.data.callsign.matches('.*[^ ].*')
+        && request.resource.data.callsign.matches('[^/]+')
+        && hasAlias(uid)
         && request.resource.data.teamId is string
         && (
           request.resource.data.teamId == ''
@@ -71,7 +99,7 @@ service cloud.firestore {
     match /teams/{teamId} {
       allow read, create, update: if master();
       allow get: if signedIn();
-      allow create: if signedIn() && !enrolled()
+      allow create: if signedIn() && !exists(profilePath())
         && request.resource.data.keys().hasOnly(['name', 'owner'])
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.name is string
@@ -91,7 +119,7 @@ service cloud.firestore {
     }
 
     function participantKey() {
-      return pilot().teamId == '' ? 'pilot:' + request.auth.uid : 'team:' + pilot().teamId;
+      return pilot().teamId == '' ? 'pilot:' + pilotId() : 'team:' + pilot().teamId;
     }
 
     function participantName() {
