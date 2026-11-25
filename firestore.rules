@@ -16,7 +16,7 @@ service cloud.firestore {
     function pilot() { return get(/databases/$(db)/documents/pilots/$(pilotId())).data; }
     function enrolled() {
       return signedIn() && exists(sessionPath(request.auth.uid))
-        && exists(/databases/$(db)/documents/pilots/$(pilotId()));
+        && exists(/databases/$(db)/documents/pilots/$(pilotId())) && !pilot().get('archived', false);
     }
     function hasAlias(uid) {
       let key = request.resource.data.callsign.lower();
@@ -25,7 +25,7 @@ service cloud.firestore {
 
     match /pilotAliases/{key} {
       allow get: if signedIn();
-      allow list: if master();
+      allow list, delete: if master();
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['pilotId'])
         && (master() || request.resource.data.pilotId == request.auth.uid)
@@ -38,14 +38,21 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['pilotId', 'key'])
         && request.resource.data.key is string
         && getAfter(aliasPath(request.resource.data.key)).data.pilotId == request.resource.data.pilotId
-        && getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data.callsign.lower() == request.resource.data.key;
+        && getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data.callsign.lower() == request.resource.data.key
+        && !getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data.get('archived', false);
     }
     function invitePath(code) { return /databases/$(db)/documents/invites/$(code); }
 
     function validInvite(uid, teamId) {
       let code = getAfter(/databases/$(db)/documents/enrollment/$(uid)).data.invite;
       let invite = get(invitePath(code)).data;
-      return invite.active == true && invite.teamId == teamId;
+      return invite.active == true && invite.teamId == teamId
+        && !get(/databases/$(db)/documents/teams/$(teamId)).data.get('archived', false);
+    }
+
+    function activeTeamOwner() {
+      let team = get(/databases/$(db)/documents/teams/$(pilot().teamId)).data;
+      return team.owner == pilotId() && !team.get('archived', false);
     }
 
     match /invites/{code} {
@@ -55,7 +62,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['teamId', 'active'])
         && request.resource.data.teamId == pilot().teamId
         && request.resource.data.active == true
-        && get(/databases/$(db)/documents/teams/$(pilot().teamId)).data.owner == pilotId();
+        && activeTeamOwner();
     }
 
     match /enrollment/{uid} {
@@ -97,10 +104,16 @@ service cloud.firestore {
       return !exists(path) && getAfter(path).data.owner == request.auth.uid;
     }
 
+    match /teamNames/{key} {
+      allow get: if signedIn();
+      allow create, update: if master();
+    }
+
     match /teams/{teamId} {
       allow read, create, update: if master();
       allow get: if signedIn();
       allow create: if signedIn() && !exists(profilePath())
+        && !exists(/databases/$(db)/documents/teamNames/$(teamId))
         && request.resource.data.keys().hasOnly(['name', 'owner'])
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.name is string
@@ -112,7 +125,7 @@ service cloud.firestore {
 
     match /dispatches/{id} {
       allow read: if enrolled() || master();
-      allow create, update: if master();
+      allow create, update, delete: if master();
     }
 
     function playerCanAccept() {
@@ -122,7 +135,7 @@ service cloud.firestore {
 
     function teamIsNpc(teamId) {
       let path = /databases/$(db)/documents/teams/$(teamId);
-      return exists(path) && get(path).data.get('npc', false);
+      return exists(path) && (get(path).data.get('npc', false) || get(path).data.get('archived', false));
     }
 
     function registrationOpen() {
@@ -154,9 +167,20 @@ service cloud.firestore {
         && entry.at == request.time;
     }
 
+    function withdrawRegistration() {
+      let key = participantKey();
+      let before = resource.data.get('registrations', {});
+      let after = request.resource.data.registrations;
+      return resource.data.get('open', false) == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registrations'])
+        && before.keys().hasAny([key]) && !after.keys().hasAny([key])
+        && after.diff(before).affectedKeys().hasOnly([key]);
+    }
+
     match /contracts/{id} {
+      allow update: if enrolled() && playerCanAccept() && withdrawRegistration();
       allow read: if enrolled() || master();
-      allow create, update: if master();
+      allow create, update, delete: if master();
       allow update: if enrolled() && playerCanAccept()
         && !resource.data.keys().hasAny(['acceptedBy'])
         && registrationOpen()

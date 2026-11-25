@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { addDoc, collection, doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, Timestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { addDoc, collection, deleteDoc, doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, Timestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
 const app = initializeApp(firebaseConfig, 'meridian-master');
@@ -14,6 +14,9 @@ const publishStatus = byId('publishStatus');
 let teams = [];
 let pilots = [];
 let contracts = [];
+let editingContract;
+let editingDispatch;
+let editingNpc;
 
 function selectOptions(select, options) {
   const selected = select.value;
@@ -23,12 +26,14 @@ function selectOptions(select, options) {
 
 function renderRegistry() {
   const options = teams.map(team => [team.id, team.name]);
+  selectOptions(byId('editNpcTeam'), [['', 'Independente'], ...options]);
   selectOptions(byId('assignedTeam'), [['', 'Nenhuma'], ...options]);
   selectOptions(byId('npcTeam'), [['', 'Independente'], ...options]);
   const roster = byId('npcRoster');
   roster.replaceChildren();
   for (const team of teams) {
     const group = rosterGroup(team.name, npcControl('teams', team, false));
+    if (team.npc) group.row.firstElementChild.append(recordActions('teams', team, () => openNpcEditor('teams', team)));
     for (const pilot of pilots.filter(entry => entry.teamId === team.id)) {
       group.list.append(pilotRow(pilot, Boolean(team.npc)));
     }
@@ -90,8 +95,197 @@ function pilotRow(pilot, inherited) {
   name.textContent = pilot.callsign;
   row.className = 'npc-row';
   row.append(name, npcControl('pilots', pilot, inherited));
+  if (pilot.npc || inherited) row.append(recordActions('pilots', pilot, () => openNpcEditor('pilots', pilot)));
   return row;
 }
+
+function recordActions(path, record, edit) {
+  const actions = document.createElement('div');
+  actions.className = 'record-actions';
+  const editButton = newButton('Editar', edit);
+  const remove = newButton('Apagar', async () => {
+    const label = record.title ?? record.name ?? record.callsign;
+    const isNpcRecord = path === 'teams' || path === 'pilots';
+    const explanation = path === 'teams' ? ' Os integrantes e o histórico serão preservados.' : '';
+    if (!confirm('Apagar “' + label + '”?' + explanation)) return;
+    remove.disabled = true;
+    const reference = doc(db, path, record.id);
+    try {
+      if (isNpcRecord) await updateDoc(reference, {archived: true});
+      else await deleteDoc(reference);
+      if (path === 'contracts' && editingContract === record.id) resetContractEditor();
+      if (path === 'dispatches' && editingDispatch === record.id) resetDispatchEditor();
+      if (path === 'contracts' || path === 'dispatches') {
+        const feedback = path === 'contracts' ? publishStatus : byId('dispatchPublishStatus');
+        feedback.textContent = 'Registro apagado.';
+      } else status.textContent = 'Registro removido do diretório.';
+    } catch (error) {
+      showError(error);
+    } finally {
+      remove.disabled = false;
+    }
+  });
+  actions.append(editButton, remove);
+  return actions;
+}
+
+function newButton(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondary';
+  button.textContent = label;
+  button.onclick = action;
+  return button;
+}
+
+function renderEditableRecords(container, path, records, onEdit) {
+  container.replaceChildren(...records.map(record => {
+    const row = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = record.title;
+    row.append(title, recordActions(path, record, () => onEdit(record)));
+    return row;
+  }));
+  if (!records.length) container.textContent = 'Nenhum registro publicado.';
+}
+
+function fillForm(form, record) {
+  for (const field of form.elements) {
+    if (!field.name) continue;
+    const value = record[field.name];
+    if (field.type === 'checkbox') field.checked = Boolean(value);
+    else if (field.type === 'datetime-local') {
+      const date = value?.toDate();
+      field.value = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+    } else if (value != null) field.value = value;
+  }
+}
+
+function editContract(record) {
+  publishForm.reset();
+  editingContract = record.id;
+  fillForm(publishForm, record);
+  byId('publishHeading').textContent = 'Editar contrato';
+  byId('publishButton').textContent = 'Salvar alterações';
+  byId('cancelContractEdit').hidden = false;
+  publishStatus.textContent = '';
+  publishForm.dispatchEvent(new Event('input'));
+  publishForm.elements.title.focus();
+}
+
+function resetContractEditor() {
+  editingContract = undefined;
+  publishForm.reset();
+  byId('publishHeading').textContent = 'Publicar contrato';
+  byId('publishButton').textContent = 'Publicar contrato';
+  byId('cancelContractEdit').hidden = true;
+  publishStatus.textContent = '';
+}
+
+const dispatchForm = byId('publishDispatch');
+
+function editDispatch(record) {
+  dispatchForm.reset();
+  editingDispatch = record.id;
+  fillForm(dispatchForm, record);
+  byId('dispatchHeading').textContent = 'Editar transmissão';
+  byId('dispatchButton').textContent = 'Salvar alterações';
+  byId('cancelDispatchEdit').hidden = false;
+  byId('dispatchPublishStatus').textContent = '';
+  dispatchForm.elements.title.focus();
+}
+
+function resetDispatchEditor() {
+  editingDispatch = undefined;
+  dispatchForm.reset();
+  byId('dispatchHeading').textContent = 'Publicar transmissão';
+  byId('dispatchButton').textContent = 'Publicar para os jogadores';
+  byId('cancelDispatchEdit').hidden = true;
+  byId('dispatchPublishStatus').textContent = '';
+}
+
+byId('cancelContractEdit').onclick = resetContractEditor;
+byId('cancelDispatchEdit').onclick = resetDispatchEditor;
+
+const npcEditor = byId('recordEditor');
+const npcForm = byId('editNpcRecord');
+byId('cancelNpcEdit').onclick = () => npcEditor.close();
+
+function openNpcEditor(path, record) {
+  editingNpc = {path, record};
+  const team = path === 'teams';
+  npcForm.reset();
+  npcForm.elements.teamName.closest('label').hidden = !team;
+  npcForm.elements.teamName.required = team;
+  npcForm.elements.teamName.value = team ? record.name : '';
+  byId('npcFields').hidden = team;
+  npcForm.elements.callsign.required = !team;
+  if (!team) fillForm(npcForm, record);
+  byId('recordTitle').textContent = team ? 'Editar equipe NPC' : 'Editar piloto NPC';
+  byId('recordStatus').textContent = '';
+  npcEditor.showModal();
+}
+
+npcForm.onsubmit = async event => {
+  event.preventDefault();
+  const {path, record} = editingNpc;
+  const data = Object.fromEntries(new FormData(npcForm));
+  const reference = doc(db, path, record.id);
+  const button = npcForm.querySelector('button');
+  const feedback = byId('recordStatus');
+  button.disabled = true;
+  feedback.textContent = '';
+  try {
+    if (path === 'teams') {
+      const name = data.teamName.trim().replace(/\s+/g, ' ');
+      const key = name.toLowerCase();
+      if (!/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}$/.test(key)) throw new Error('invalid-name');
+      await runTransaction(db, async tx => {
+        const current = await tx.get(reference);
+        const reserved = doc(db, 'teamNames', key);
+        const reservation = await tx.get(reserved);
+        const canonical = await tx.get(doc(db, 'teams', key));
+        if (!current.exists() || current.data().archived) throw new Error('unavailable');
+        if ((reservation.exists() && reservation.data().teamId !== record.id)
+          || (canonical.exists() && canonical.id !== record.id)) throw new Error('duplicate-team');
+        tx.set(reserved, {teamId: record.id});
+        tx.update(reference, {name});
+      });
+    } else {
+      const callsign = data.callsign.trim();
+      const key = callsignKey(callsign);
+      if (!key) throw new Error('invalid-name');
+      const fields = {
+        callsign, realName: data.realName.trim(), mechName: data.mechName.trim(), teamId: data.teamId,
+        licenseLevel: data.licenseLevel === '' ? null : Number(data.licenseLevel)
+      };
+      await runTransaction(db, async tx => {
+        const current = await tx.get(reference);
+        if (!current.exists() || current.data().archived) throw new Error('unavailable');
+        const oldKey = callsignKey(current.data().callsign);
+        const nextRef = doc(db, 'pilotAliases', key);
+        const next = await tx.get(nextRef);
+        const oldRef = oldKey && oldKey !== key ? doc(db, 'pilotAliases', oldKey) : null;
+        const old = oldRef ? await tx.get(oldRef) : null;
+        if (next.exists() && next.data().pilotId !== record.id) throw new Error('duplicate-callsign');
+        tx.update(reference, fields);
+        if (!next.exists()) tx.set(nextRef, {pilotId: record.id});
+        if (old?.data()?.pilotId === record.id) tx.delete(oldRef);
+      });
+    }
+    npcEditor.close();
+    status.textContent = 'Registro atualizado.';
+  } catch (error) {
+    const messages = {
+      'duplicate-callsign': 'Este codinome já está registrado.',
+      'duplicate-team': 'Já existe uma equipe com esse nome.',
+      'invalid-name': 'Informe um nome ou codinome válido.'
+    };
+    feedback.textContent = messages[error.message] ?? 'Não foi possível salvar o registro.';
+  } finally {
+    button.disabled = false;
+  }
+};
 
 function callsignKey(name) {
   return name && !name.includes('/') && !/^(__.*__|\.{1,2})$/.test(name) ? name.toLowerCase() : '';
@@ -169,14 +363,18 @@ export function mountMaster(terminal) {
       terminal.show();
       renderPreview();
       subscriptions = [
-        watch('teams', records => { teams = records; renderRegistry(); terminal.teams(records); }),
-        watch('pilots', records => { pilots = records; renderRegistry(); }),
+        watch('teams', records => { teams = records.filter(team => !team.archived); renderRegistry(); terminal.teams(teams, pilots); }),
+        watch('pilots', records => { pilots = records.filter(pilot => !pilot.archived); renderRegistry(); terminal.teams(teams, pilots); }),
         watch('contracts', records => {
           contracts = records;
           terminal.contracts(records);
+          renderEditableRecords(byId('masterContractsList'), 'contracts', records, editContract);
           selectOptions(byId('npcContract'), [['', 'Selecione'], ...contracts.map(contract => [contract.id, contract.title])]);
         }),
-        watch('dispatches', terminal.dispatches)
+        watch('dispatches', records => {
+          terminal.dispatches(records);
+          renderEditableRecords(byId('masterBulletins'), 'dispatches', records, editDispatch);
+        })
       ];
     } catch {
       byId('accessStatus').textContent = 'Não foi possível verificar a permissão de mestre.';
@@ -223,7 +421,7 @@ byId('publish').onsubmit = async event => {
     publishStatus.textContent = 'Escolha a equipe designada para o contrato compulsório.';
     return;
   }
-  if (contract.closesAt && contract.closesAt.toMillis() <= Date.now()) {
+  if (!editingContract && contract.closesAt && contract.closesAt.toMillis() <= Date.now()) {
     publishStatus.textContent = 'Escolha um horário futuro para o encerramento.';
     return;
   }
@@ -234,11 +432,36 @@ byId('publish').onsubmit = async event => {
   const button = form.querySelector('button');
   button.disabled = true;
   try {
-    await addDoc(collection(db, 'contracts'), contract);
-    form.reset();
-    publishStatus.textContent = 'Contrato publicado.';
-  } catch {
-    publishStatus.textContent = 'Não foi possível publicar o contrato.';
+    if (editingContract) {
+      const {registrations, ...fields} = contract;
+      const ref = doc(db, 'contracts', editingContract);
+      await runTransaction(db, async tx => {
+        const current = await tx.get(ref);
+        if (!current.exists()) throw new Error('unavailable');
+        const data = current.data();
+        const count = Object.keys(data.registrations ?? {}).length;
+        if ((count > 1 && !fields.open) || (fields.open && fields.capacity > 0 && fields.capacity < count)) {
+          throw new Error('existing-registrations');
+        }
+        if (data.acceptedBy && !Object.hasOwn(data, 'open')) {
+          const {open, ...legacyFields} = fields;
+          if (open) throw new Error('legacy-acceptance');
+          tx.update(ref, legacyFields);
+        } else tx.update(ref, fields);
+      });
+      resetContractEditor();
+      publishStatus.textContent = 'Contrato atualizado.';
+    } else {
+      await addDoc(collection(db, 'contracts'), contract);
+      resetContractEditor();
+      publishStatus.textContent = 'Contrato publicado.';
+    }
+  } catch (error) {
+    const messages = {
+      'existing-registrations': 'O tipo ou limite escolhido é incompatível com o número atual de inscritos.',
+      'legacy-acceptance': 'Um contrato antigo já aceito precisa continuar exclusivo.'
+    };
+    publishStatus.textContent = messages[error.message] ?? 'Não foi possível salvar o contrato.';
   }
   finally { button.disabled = false; }
 };
@@ -281,7 +504,7 @@ byId('assign').onsubmit = async event => {
       const target = npc.data();
       const registrations = contract?.registrations ?? {};
       const audience = contract?.audience ?? 'teams';
-      if (!contract || !target?.npc || (solo && target.teamId) || contract.acceptedBy
+      if (!contract || target?.archived || !target?.npc || (solo && target.teamId) || contract.acceptedBy
         || contract.closesAt?.toMillis() <= Date.now()
         || Object.hasOwn(registrations, participant)
         || (audience !== 'both' && audience !== (solo ? 'solo' : 'teams'))
@@ -324,16 +547,16 @@ byId('publishDispatch').onsubmit = async event => {
   button.disabled = true;
   feedback.textContent = 'Publicando…';
   try {
-    await addDoc(collection(db, 'dispatches'), {
-      kind: values.kind,
-      title,
-      body,
-      channel: values.channel.trim(),
-      inUniverseDate: values.inUniverseDate.trim(),
-      publishedAt: serverTimestamp()
-    });
-    form.reset();
-    feedback.textContent = 'Transmissão publicada no mural dos jogadores.';
+    const fields = {kind: values.kind, title, body, channel: values.channel.trim(), inUniverseDate: values.inUniverseDate.trim()};
+    if (editingDispatch) {
+      await updateDoc(doc(db, 'dispatches', editingDispatch), fields);
+      resetDispatchEditor();
+      feedback.textContent = 'Transmissão atualizada.';
+    } else {
+      await addDoc(collection(db, 'dispatches'), {...fields, publishedAt: serverTimestamp()});
+      resetDispatchEditor();
+      feedback.textContent = 'Transmissão publicada no mural dos jogadores.';
+    }
   } catch {
     feedback.textContent = 'A transmissão não foi publicada. Confira sua sessão e tente novamente.';
   } finally {

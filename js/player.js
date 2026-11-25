@@ -21,6 +21,8 @@ const profileForm = byId('pilotProfile');
 let invitedTeam;
 const inviteCode = new URLSearchParams(location.search).get('convite')?.trim();
 let activeContract;
+let withdrawing = false;
+const expandedTeams = new Set();
 let contracts = new Map();
 let subscriptions = [];
 
@@ -54,7 +56,7 @@ function registrationBlocked(contract) {
 function canAccept(contract) {
   if (masterMode) return false;
   const audience = identity.teamId ? 'teams' : 'solo';
-  return !identity.npc && !contract.acceptedBy && !registrationBlocked(contract)
+  return !identity.npc && !identity.retiredTeam && !contract.acceptedBy && !registrationBlocked(contract)
     && (contract.audience === 'both' || (contract.audience ?? 'teams') === audience)
     && (!contract.assignedTeam || contract.assignedTeam === identity.teamId)
     && (!isMandatory(contract) || Boolean(identity.teamId && contract.assignedTeam === identity.teamId));
@@ -214,6 +216,7 @@ function buildDossier(contract, preview) {
     const action = element('div', '', 'dossier-action');
     const button = element('button', isMandatory(contract) ? 'Confirmar ciência' : 'Aceitar contrato');
     button.onclick = () => {
+      withdrawing = false;
       byId('acceptMessage').textContent = isMandatory(contract)
         ? identity.callsign + ', confirmar ciência em nome da equipe?'
         : identity.callsign + ', aceitar em nome da equipe?';
@@ -226,7 +229,21 @@ function buildDossier(contract, preview) {
   }
   if (Object.hasOwn(contract.registrations ?? {}, registrationKey())) {
     sidebar.append(element('p', 'Sua inscrição está registrada.', 'dossier-receipt'));
-    confirmation.hidden = true;
+    if (!withdrawing) confirmation.hidden = true;
+    if (contract.open && !masterMode && !identity.npc && !identity.retiredTeam) {
+      const action = element('div', '', 'dossier-action');
+      const button = element('button', 'Desistir do contrato', 'secondary');
+      button.onclick = () => {
+        withdrawing = true;
+        byId('acceptMessage').textContent = identity.teamId
+          ? 'Retirar a inscrição da sua equipe?'
+          : 'Retirar sua inscrição deste contrato?';
+        confirmation.hidden = false;
+        acceptButton.focus();
+      };
+      action.append(button);
+      sidebar.append(action);
+    }
   }
   if (contract.acceptedBy) {
     const receipt = status(contract) + ' · ' + contract.acceptedBy;
@@ -241,6 +258,7 @@ function buildDossier(contract, preview) {
 
 byId('closeDossier').onclick = () => dialog.close();
 byId('cancelAccept').onclick = () => {
+  withdrawing = false;
   confirmation.hidden = true;
   byId('acceptStatus').textContent = '';
   byId('dossier').querySelector('.dossier-action button')?.focus();
@@ -248,6 +266,7 @@ byId('cancelAccept').onclick = () => {
 dialog.addEventListener('close', () => {
   const previous = activeContract;
   activeContract = undefined;
+  withdrawing = false;
   confirmation.hidden = true;
   byId('acceptStatus').textContent = '';
   [...byId('contracts').querySelectorAll('button')]
@@ -258,18 +277,32 @@ byId('acceptForm').onsubmit = async event => {
   event.preventDefault();
   if (acceptButton.disabled || !activeContract) return;
   const id = activeContract;
+  const isWithdrawal = withdrawing;
   const reference = doc(db, 'contracts', id);
   acceptButton.disabled = true;
   try {
     await runTransaction(db, async transaction => {
       const snapshot = await transaction.get(reference);
-      if (!snapshot.exists() || !canAccept(snapshot.data())) throw new Error('unavailable');
+      if (!snapshot.exists()) throw new Error('unavailable');
+      if (isWithdrawal) {
+        const contract = snapshot.data();
+        const registrations = {...contract.registrations};
+        const key = registrationKey();
+        if (!contract.open || !Object.hasOwn(registrations, key)) throw new Error('unavailable');
+        delete registrations[key];
+        transaction.update(reference, {registrations});
+        return;
+      }
+      if (!canAccept(snapshot.data())) throw new Error('unavailable');
       if (Object.hasOwn(snapshot.data(), 'open')) {
+        const team = identity.teamId
+          ? await transaction.get(doc(db, 'teams', identity.teamId))
+          : null;
         transaction.update(reference, {
           registrations: {
             ...(snapshot.data().registrations ?? {}),
             [registrationKey()]: {
-              name: identity.teamId ? byId('teamName').textContent : identity.callsign,
+              name: team?.data()?.name ?? identity.callsign,
               callsign: identity.callsign,
               at: serverTimestamp()
             }
@@ -283,9 +316,13 @@ byId('acceptForm').onsubmit = async event => {
         acceptedAt: serverTimestamp()
       });
     });
+    if (isWithdrawal && activeContract === id) {
+      withdrawing = false;
+      confirmation.hidden = true;
+    }
   } catch (error) {
     if (activeContract === id) byId('acceptStatus').textContent = error.message === 'unavailable'
-      ? 'A oferta já foi atribuída.'
+      ? (isWithdrawal ? 'A inscrição já não está disponível.' : 'A oferta já foi atribuída.')
       : 'O registro não confirmou a operação. Tente novamente.';
   } finally {
     acceptButton.disabled = false;
@@ -337,13 +374,15 @@ async function openTerminal(profile) {
   if (team && !team.exists()) throw new Error('missing-team');
   const teamName = team?.data().name ?? 'Mercenário independente';
   identity.npc = Boolean(profile.npc || team?.data().npc);
+  identity.retiredTeam = Boolean(team?.data().archived);
+  if (profile.archived) throw new Error('archived-pilot');
   byId('pilotName').textContent = identity.callsign;
   byId('teamName').textContent = teamName;
   byId('rosterTitle').textContent = teamName;
   document.querySelector('[data-panel="team"]').textContent = team ? 'Minha equipe' : 'Meu perfil';
   byId('roster').hidden = !team;
   byId('roster').previousElementSibling.hidden = !team;
-  byId('makeInvite').hidden = team?.data().owner !== identity.id;
+  byId('makeInvite').hidden = identity.retiredTeam || team?.data().owner !== identity.id;
   byId('teamInvite').hidden = byId('makeInvite').hidden;
   profileForm.elements.realName.value = profile.realName ?? '';
   profileForm.elements.licenseLevel.value = profile.licenseLevel ?? '';
@@ -358,12 +397,12 @@ async function openTerminal(profile) {
       contracts = new Map(snapshot.docs.map(entry => [entry.id, { ...entry.data(), id: entry.id }]));
       renderContracts();
       if (dialog.open) {
-        if (!canAccept(contracts.get(activeContract) ?? {})) confirmation.hidden = true;
+        if (!withdrawing && !canAccept(contracts.get(activeContract) ?? {})) confirmation.hidden = true;
         renderDossier();
       }
     }, reportError),
     ...(identity.teamId ? [onSnapshot(query(collection(db, 'pilots'), where('teamId', '==', identity.teamId)), snapshot => {
-      byId('roster').replaceChildren(...snapshot.docs.map(entry => {
+      byId('roster').replaceChildren(...snapshot.docs.filter(entry => !entry.data().archived).map(entry => {
         const pilot = entry.data();
         const row = element('li');
         const own = entry.id === identity.id;
@@ -538,7 +577,8 @@ enroll.onsubmit = async event => {
       try {
         await runTransaction(db, async transaction => {
           const team = await transaction.get(teamRef);
-          if (team.exists()) throw new Error('duplicate-team');
+          const reserved = await transaction.get(doc(db, 'teamNames', teamKey));
+          if (team.exists() || reserved.exists()) throw new Error('duplicate-team');
           transaction.set(teamRef, {name, owner: uid});
           transaction.set(profileRef, {teamId: teamKey, callsign});
           addAlias(transaction, key, uid);
@@ -593,7 +633,7 @@ byId('dossierLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=dispatch-board').then(({ mountMaster }) => {
+  import('./master.js?v=registry-edit').then(({ mountMaster }) => {
     mountMaster({
       show: showMaster,
       hide() {
@@ -610,10 +650,31 @@ if (masterMode) {
       },
       dispatches(records) {
         renderDispatches(records);
-        renderDispatches(records, byId('masterBulletins'));
       },
-      teams(records) {
-        byId('roster').replaceChildren(...records.map(team => element('li', team.name)));
+      teams(records, pilots) {
+        byId('roster').replaceChildren(...records.map(team => {
+          const row = element('li', '', 'team-directory-row');
+          const group = element('details');
+          group.open = expandedTeams.has(team.id);
+          group.ontoggle = () => group.open ? expandedTeams.add(team.id) : expandedTeams.delete(team.id);
+          const members = pilots.filter(pilot => pilot.teamId === team.id);
+          group.append(element('summary', team.name + ' · ' + members.length));
+          const list = element('ul');
+          for (const pilot of members) {
+            const entry = element('li');
+            const data = [
+              pilot.realName || 'Nome não informado',
+              Number.isInteger(pilot.licenseLevel) ? 'LL ' + pilot.licenseLevel : 'Licença não informada',
+              pilot.mechName || 'Mecha não informado',
+              team.npc || pilot.npc ? 'NPC' : 'Jogador'
+            ];
+            entry.append(element('strong', pilot.callsign), element('small', data.join(' · ')));
+            list.append(entry);
+          }
+          group.append(members.length ? list : element('p', 'Nenhum integrante cadastrado.'));
+          row.append(group);
+          return row;
+        }));
       },
       preview(contract) { byId('masterPreview').replaceChildren(buildDossier(contract, true)); }
     });
@@ -647,6 +708,7 @@ if (masterMode) {
           if (!/^[A-Za-z0-9_-]{16,128}$/.test(inviteCode)) throw new Error('invite');
           const invite = await getDoc(doc(db, 'invites', inviteCode));
           const team = await getDoc(doc(db, 'teams', invite.data().teamId));
+          if (team.data()?.archived) throw new Error('invite');
           invitedTeam = team.data().name;
           showAccess('invite', 'Convite para ' + invitedTeam + '. Informe seu codinome para entrar.');
           byId('backToAccess').hidden = true;

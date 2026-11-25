@@ -64,3 +64,13 @@
 .issuer-with-logo { display: flex; align-items: center; gap: .65rem; }
 .issuer-with-logo .contract-logo { width: 2rem; height: 2rem; object-fit: contain; flex: 0 0 auto; }
 .dossier-issuer .contract-logo { width: 2.6rem; height: 2.6rem; }
+
+.master-records { list-style: none; padding: 0; }
+.master-records > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+.record-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+#roster .team-directory-row { display: block; }
+.team-directory-row summary { cursor: pointer; font-weight: 700; }
+#roster .team-directory-row ul { list-style: none; padding-left: .75rem; }
+#roster .team-directory-row ul li { grid-template-columns: 1fr; gap: .25rem; padding-block: .5rem; }
+#recordEditor { width: min(100% - 2rem, 32rem); max-height: 90vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 1.2rem; }
+#recordEditor::backdrop { background: #070909c7; }
