@@ -2,7 +2,7 @@ const headings = {'Corporativo':['Escopo do serviço','Cláusulas e entregáveis
 const byId = id => document.getElementById(id);
 
 const form = byId('contractForm');
-const dialog = byId('confirmation');
+const dialog = byId('contractDialog');
 
 
 function showView(view) {
@@ -56,47 +56,60 @@ function renderPreview() {
 function render() {
   const list = byId('contracts');
   list.replaceChildren();
-  for (const contract of read()) list.append(renderCard(contract));
+  for (const contract of read()) {
+    const item = byId('contractSummary').content.cloneNode(true);
+    populateHeader(item, contract);
+    populateDetails(item.querySelector('dl'), contract);
+    const button = item.querySelector('button');
+    button.dataset.contractId = contract.id;
+    button.setAttribute('aria-label', 'Abrir contrato: ' + contract.title);
+    button.addEventListener('click', () => openContract(contract.id));
+    list.append(item);
+  }
 }
+
+function populateHeader(item, contract) {
+  item.querySelector('article').dataset.type = contract.type;
+  item.querySelector('.issuer span').textContent = contract.issuer || 'Contratante';
+  setImage(item.querySelector('.issuer img'), contract.logo);
+  const title = item.querySelector('h2');
+  title.textContent = contract.title || 'Título do contrato';
+  const mandatory = contract.type === 'Compulsório';
+  const status = contract.pilot
+    ? (mandatory ? 'Ciência confirmada' : 'Aceito')
+    : (mandatory ? 'Designado' : 'Disponível');
+  item.querySelector('.chip').textContent = contract.type + ' · ' + status;
+}
+
+function populateDetails(list, contract, full = false) {
+  const details = [['Local', contract.location], ['Prazo', contract.deadline], ['Recompensa', contract.reward]];
+  if (full && contract.type === 'Compulsório') details.push(['Designação', contract.authority]);
+  for (const [label, value] of details) {
+    if (!value) continue;
+    const cell = document.createElement('div');
+    const term = document.createElement('dt');
+    const detail = document.createElement('dd');
+    term.textContent = label;
+    detail.textContent = value;
+    cell.append(term, detail);
+    list.append(cell);
+  }
+  list.hidden = !list.childElementCount;
+}
+
 function renderCard(contract, preview = false) {
-    const item = byId('contractCard').content.cloneNode(true);
-    const get = selector => item.querySelector(selector);
-    const mandatory = contract.type === 'Compulsório';
-    get('article').dataset.type = contract.type;
-    get('.issuer span').textContent = contract.issuer || 'Contratante';
-    setImage(get('.issuer img'), contract.logo);
-    const reference = get('.reference');
-    setImage(reference, contract.image, contract.imageAlt || 'Imagem de referência do contrato');
-    get('.contract-overview').classList.toggle('no-image', reference.hidden);
-    get('h2').textContent = contract.title || 'Título do contrato';
-    const status = contract.pilot ? (mandatory ? 'Ciência confirmada' : 'Aceito') : (mandatory ? 'Designado' : 'Disponível');
-    get('.chip').textContent = contract.type + ' · ' + status;
-    for (const [label, value] of [['⌖ Local',contract.location],['◷ Prazo',contract.deadline],['◈ Recompensa',contract.reward],['Designação',mandatory && contract.authority]]) {
-      if (!value) continue;
-      const cell = document.createElement('div');
-      const term = document.createElement('dt');
-      const detail = document.createElement('dd');
-      term.textContent = label;
-      detail.textContent = value;
-      cell.append(term, detail);
-      get('dl').append(cell);
-    }
-    get('dl').hidden = !get('dl').childElementCount;
-    get('.brief').textContent = contract.brief || 'Os objetivos aparecem aqui.';
-    get('.terms-heading').textContent = headings[contract.model][1];
-    get('.terms-heading').hidden = !contract.terms;
-    get('.terms').textContent = contract.terms;
-    const button = get('button');
-    button.textContent = mandatory ? 'Confirmar ciência' : 'Aceitar contrato';
-    button.hidden = preview || Boolean(contract.pilot);
-    button.addEventListener('click', () => {
-      pendingId = contract.id;
-      byId('dialogTitle').textContent = button.textContent;
-      byId('dialogText').textContent = mandatory ? 'Registre a ciência da equipe sobre a designação.' : 'Você está aceitando este trabalho em nome da equipe de teste.';
-      byId('confirmForm').elements.pilot.value = readPilot();
-      dialog.showModal();
-    });
-    get('.receipt').hidden = !contract.pilot;
-    get('.receipt').textContent = contract.pilot ? 'Equipe de teste · confirmado por ' + contract.pilot : '';
-    return item;
+  const item = byId('contractCard').content.cloneNode(true);
+  const get = selector => item.querySelector(selector);
+  populateHeader(item, contract);
+  populateDetails(get('dl'), contract, true);
+  if (!preview) get('h2').id = 'documentTitle';
+  const reference = get('.reference');
+  setImage(reference, contract.image, contract.imageAlt || 'Imagem de referência do contrato');
+  get('.contract-overview').classList.toggle('no-image', reference.hidden);
+  get('.brief').textContent = contract.brief || 'Os objetivos aparecem aqui.';
+  get('.terms-heading').textContent = headings[contract.model]?.[1] ?? 'Condições';
+  get('.terms-heading').hidden = !contract.terms;
+  get('.terms').textContent = contract.terms;
+  get('.terms').hidden = !contract.terms;
+  return item;
 }
