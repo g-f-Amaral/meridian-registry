@@ -1,10 +1,14 @@
 let pendingId;
 const confirmForm = byId('confirmForm');
-const startConfirmation = byId('startConfirmation');
+const startConfirmation = document.createElement('button');
+startConfirmation.type = 'button';
+const contractFooter = byId('contractFooter');
 
 function showContract(contract) {
   const mandatory = contract.type === 'Compulsório';
   byId('contractDocument').replaceChildren(renderCard(contract));
+  byId('contractDocument').querySelector('.dossier-action').append(startConfirmation);
+  contractFooter.hidden = !contract.pilot;
   confirmForm.hidden = true;
   startConfirmation.hidden = Boolean(contract.pilot);
   startConfirmation.textContent = mandatory ? 'Confirmar ciência' : 'Aceitar contrato';
@@ -38,6 +42,7 @@ function showReceipt(contract) {
   startConfirmation.hidden = true;
   byId('viewReceipt').hidden = true;
   byId('contractReceipt').hidden = false;
+  contractFooter.hidden = false;
   byId('receiptTitle').focus();
 }
 
@@ -63,6 +68,7 @@ byId('viewReceipt').onclick = () => {
   if (contract?.pilot) showReceipt(contract);
 };
 byId('returnToBoard').onclick = () => dialog.close();
+byId('backToContracts').onclick = () => dialog.close();
 byId('closeContract').onclick = () => dialog.close();
 dialog.addEventListener('close', () => {
   const trigger = Array.from(byId('contracts').querySelectorAll('button'))
@@ -72,12 +78,14 @@ dialog.addEventListener('close', () => {
 });
 startConfirmation.onclick = () => {
   startConfirmation.hidden = true;
+  contractFooter.hidden = false;
   confirmForm.hidden = false;
   confirmForm.elements.pilot.value = readPilot();
   confirmForm.elements.pilot.focus();
 };
 byId('cancelConfirmation').onclick = () => {
   confirmForm.hidden = true;
+  contractFooter.hidden = true;
   startConfirmation.hidden = false;
   startConfirmation.focus();
 };
