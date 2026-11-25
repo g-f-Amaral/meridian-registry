@@ -33,3 +33,11 @@ Gere um código aleatório por equipe. O ID do documento aceita 16 a 128 caracte
 Para publicar um contrato, use a coleção `contracts`. Todos os pilotos cadastrados podem ler essa coleção, então mantenha rascunhos e anotações do mestre em outra coleção. Em `type`, use `Convencional`, `Compulsório` ou `Emergencial`. Para um compulsório, informe o ID da equipe em `assignedTeam`. Para uma oferta convencional, esse campo é opcional. Cada linha de `brief` vira um objetivo numerado. Os campos opcionais `situationTitle`, `situation`, `terms`, `threat`, `crew`, `authority`, `image` (URL HTTPS) e `imageAlt` complementam o dossiê. O booleano `featured` indica destaque no mural.
 
 As regras validam participações por convite e restringem a escrita de pilotos aos próprios cadastros e ao aceite de contratos disponíveis. O aceite usa uma transação e registra o codinome, a equipe e o horário no banco. Os dados locais da demonstração permanecem no navegador onde foram criados. Para disponibilizar esses contratos no terminal, cadastre-os na coleção publicada.
+
+## Ativar o painel do mestre
+
+No Firebase Authentication, mantenha o acesso Anônimo e habilite também **E-mail/senha**. Crie seu usuário de mestre e copie seu UID. No Console do Firestore, crie um documento na coleção `masters` com esse UID como ID. Um campo `role` do tipo string com valor `mestre` serve para identificar o registro. Apenas administradores do projeto Firebase podem conceder esse acesso pelo console.
+
+Depois do deploy, abra `/master.html` e entre com a conta criada. O painel pode publicar contratos, registrar NPCs, marcar equipes ou pilotos existentes como NPCs e registrar aceites. Para a RedLine, marque a equipe como NPC antes de escolhê-la na atribuição. Para um NPC independente, crie um piloto sem equipe ou marque um independente existente como NPC.
+
+O horário informado ao publicar usa o fuso do navegador do mestre. O contador usa o relógio do visitante para exibição, e as regras aplicam o horário do servidor aos aceites feitos por jogadores. O limite de vagas é aplicado dentro da transação de aceite. Contratos antigos continuam com o fluxo exclusivo. As inscrições dos contratos novos ficam vinculadas a quem assinou no momento do aceite.

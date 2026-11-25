@@ -38,16 +38,48 @@ function isMandatory(contract) {
   return contract.type === 'Compulsório';
 }
 
+function registrationKey() {
+  return identity.teamId ? 'team:' + identity.teamId : 'pilot:' + auth.currentUser.uid;
+}
+
+function registrationBlocked(contract) {
+  const entries = contract.registrations ?? {};
+  return contract.closesAt?.toMillis() <= Date.now()
+    || Object.hasOwn(entries, registrationKey())
+    || (contract.open ? contract.capacity > 0 && Object.keys(entries).length >= contract.capacity : Object.keys(entries).length > 0);
+}
+
 function canAccept(contract) {
-  return !contract.acceptedBy && (contract.assignedTeam
-    ? contract.assignedTeam === identity.teamId
-    : !isMandatory(contract));
+  const audience = identity.teamId ? 'teams' : 'solo';
+  return !identity.npc && !contract.acceptedBy && !registrationBlocked(contract)
+    && (contract.audience === 'both' || (contract.audience ?? 'teams') === audience)
+    && (!contract.assignedTeam || contract.assignedTeam === identity.teamId)
+    && (!isMandatory(contract) || Boolean(identity.teamId && contract.assignedTeam === identity.teamId));
+}
+
+function countdown(contract) {
+  const remaining = Math.max(0, Math.ceil((contract.closesAt.toMillis() - Date.now()) / 1000));
+  if (!remaining) return 'Inscrições encerradas';
+  const hours = Math.floor(remaining / 3600);
+  const minutes = Math.floor(remaining / 60) % 60;
+  const seconds = String(remaining % 60).padStart(2, '0');
+  return 'Inscrições encerram em ' + (hours ? hours + 'h ' : '') + String(minutes).padStart(2, '0') + ':' + seconds;
+}
+
+function clock(contract) {
+  const node = element('p', countdown(contract), 'section-label');
+  node.dataset.clock = contract.id;
+  return node;
 }
 
 function status(contract) {
-  if (contract.acceptedBy) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
+  if (contract.closesAt?.toMillis() <= Date.now()) return 'Inscrições encerradas';
+  const entries = Object.keys(contract.registrations ?? {});
+  if (contract.open && contract.capacity > 0 && entries.length >= contract.capacity) return 'Vagas esgotadas';
+  if (contract.open) return Object.hasOwn(contract.registrations ?? {}, registrationKey()) ? 'Inscrição confirmada' : 'Inscrições abertas';
+  if (contract.acceptedBy || entries.length) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
   if (isMandatory(contract)) return 'Designado';
-  return canAccept(contract) ? 'Disponível' : 'Atribuído a outra equipe';
+  return canAccept(contract) ? 'Disponível' : 'Indisponível para você';
 }
 
 function details(entries) {
@@ -85,6 +117,7 @@ function renderContracts() {
       dialog.showModal();
     };
     side.append(details([['Recompensa', contract.reward], ['Local', contract.location], ['Prazo', contract.deadline]]), button);
+    if (contract.closesAt && (contract.open || contract === featured)) side.prepend(clock(contract));
     card.append(intro, side);
     return card;
   }));
@@ -145,9 +178,18 @@ function renderDossier() {
   const sidebar = element('aside', '', 'contract-overview');
   sidebar.append(details([
     ['Remuneração total', contract.reward, 'contract-reward'], ['Contratante', contract.issuer],
+    ['Critério', {cooperative: 'Cooperativo · por entrega', competitive: 'Competitivo · primeiro a cumprir'}[contract.rewardMode]],
     ['Ameaça', contract.threat, 'contract-threat'], ['Efetivo sugerido', contract.crew],
     ['Janela de partida', contract.deadline], ['Origem da obrigação', contract.authority]
   ]));
+  if (contract.closesAt) sidebar.append(clock(contract));
+  const registrations = Object.values(contract.registrations ?? {});
+  if (contract.open || registrations.length) {
+    const list = element('ul');
+    for (const entry of registrations) list.append(element('li', entry.name));
+    sidebar.append(element('h3', 'Quem aceitou', 'section-label'));
+    sidebar.append(registrations.length ? list : element('p', 'Nenhuma inscrição registrada.'));
+  }
   if (canAccept(contract)) {
     const action = element('div', '', 'dossier-action');
     const button = element('button', isMandatory(contract) ? 'Confirmar ciência' : 'Aceitar contrato');
@@ -155,11 +197,16 @@ function renderDossier() {
       byId('acceptMessage').textContent = isMandatory(contract)
         ? identity.callsign + ', confirmar ciência em nome da equipe?'
         : identity.callsign + ', aceitar em nome da equipe?';
+      if (!identity.teamId) byId('acceptMessage').textContent = identity.callsign + ', aceitar por conta própria?';
       confirmation.hidden = false;
       acceptButton.focus();
     };
     action.append(button);
     sidebar.append(action);
+  }
+  if (Object.hasOwn(contract.registrations ?? {}, registrationKey())) {
+    sidebar.append(element('p', 'Sua inscrição está registrada.', 'dossier-receipt'));
+    confirmation.hidden = true;
   }
   if (contract.acceptedBy) {
     const receipt = status(contract) + ' · ' + contract.acceptedBy;
@@ -197,6 +244,19 @@ byId('acceptForm').onsubmit = async event => {
     await runTransaction(db, async transaction => {
       const snapshot = await transaction.get(reference);
       if (!snapshot.exists() || !canAccept(snapshot.data())) throw new Error('unavailable');
+      if (Object.hasOwn(snapshot.data(), 'open')) {
+        transaction.update(reference, {
+          registrations: {
+            ...(snapshot.data().registrations ?? {}),
+            [registrationKey()]: {
+              name: identity.teamId ? byId('teamName').textContent : identity.callsign,
+              callsign: identity.callsign,
+              at: serverTimestamp()
+            }
+          }
+        });
+        return;
+      }
       transaction.update(reference, {
         acceptedBy: identity.callsign,
         acceptedTeam: identity.teamId,
@@ -224,13 +284,16 @@ for (const button of document.querySelectorAll('[data-panel]')) {
 
 async function openTerminal(profile) {
   identity = profile;
-  const teamRef = doc(db, 'teams', identity.teamId);
-  const team = await getDoc(teamRef);
-  if (!team.exists()) throw new Error('missing-team');
+  const team = identity.teamId ? await getDoc(doc(db, 'teams', identity.teamId)) : null;
+  if (team && !team.exists()) throw new Error('missing-team');
+  const teamName = team?.data().name ?? 'Mercenário independente';
   byId('pilotName').textContent = identity.callsign;
-  byId('teamName').textContent = team.data().name;
-  byId('rosterTitle').textContent = team.data().name;
-  byId('makeInvite').hidden = team.data().owner !== auth.currentUser.uid;
+  byId('teamName').textContent = teamName;
+  byId('rosterTitle').textContent = teamName;
+  document.querySelector('[data-panel="team"]').textContent = team ? 'Minha equipe' : 'Meu perfil';
+  byId('roster').hidden = !team;
+  byId('roster').previousElementSibling.hidden = !team;
+  byId('makeInvite').hidden = team?.data().owner !== auth.currentUser.uid;
   byId('teamInvite').hidden = byId('makeInvite').hidden;
   profileForm.elements.realName.value = profile.realName ?? '';
   profileForm.elements.licenseLevel.value = profile.licenseLevel ?? '';
@@ -243,9 +306,12 @@ async function openTerminal(profile) {
     onSnapshot(collection(db, 'contracts'), snapshot => {
       contracts = new Map(snapshot.docs.map(entry => [entry.id, { ...entry.data(), id: entry.id }]));
       renderContracts();
-      if (dialog.open) renderDossier();
+      if (dialog.open) {
+        if (!canAccept(contracts.get(activeContract) ?? {})) confirmation.hidden = true;
+        renderDossier();
+      }
     }, reportError),
-    onSnapshot(query(collection(db, 'pilots'), where('teamId', '==', identity.teamId)), snapshot => {
+    ...(identity.teamId ? [onSnapshot(query(collection(db, 'pilots'), where('teamId', '==', identity.teamId)), snapshot => {
       byId('roster').replaceChildren(...snapshot.docs.map(entry => {
         const pilot = entry.data();
         const row = element('li');
@@ -257,7 +323,7 @@ async function openTerminal(profile) {
           element('span', pilot.mechName || 'Mecha —'), element('span', own ? 'Você' : 'Piloto', 'roster-role'));
         return row;
       }));
-    }, reportError),
+    }, reportError)] : []),
     onSnapshot(collection(db, 'dispatches'), snapshot => {
       const items = snapshot.docs.map(entry => entry.data());
       items.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0));
@@ -276,7 +342,7 @@ async function openTerminal(profile) {
 function showAccess(mode, message = '') {
   accessMode = mode;
   const registering = mode === 'register';
-  const titles = {register: 'Registrar equipe', login: 'Identifique-se', invite: 'Você foi convocado'};
+  const titles = {solo: 'Mercenário independente', register: 'Registrar equipe', login: 'Identifique-se', invite: 'Você foi convocado'};
   byId('accessTitle').textContent = titles[mode] ?? 'Terminal Meridian';
   byId('accessActions').hidden = Boolean(mode);
   enroll.hidden = !mode;
@@ -290,6 +356,7 @@ function showAccess(mode, message = '') {
 }
 
 byId('registerTeam').onclick = () => showAccess('register', 'Escolha o nome da equipe e o seu codinome.');
+byId('registerSolo').onclick = () => showAccess('solo', 'Escolha seu codinome.');
 byId('loginPilot').onclick = () => showAccess('login', 'Informe o codinome registrado neste navegador.');
 byId('backToAccess').onclick = () => showAccess(invitedTeam ? 'invite' : undefined,
   invitedTeam ? 'Convite para ' + invitedTeam + '.' : '');
@@ -395,6 +462,14 @@ enroll.onsubmit = async event => {
       accessStatus.textContent = 'Nenhum piloto registrado neste navegador. Registre uma equipe ou abra o convite da sua equipe.';
       return;
     }
+    if (accessMode === 'solo') {
+      const batch = writeBatch(db);
+      batch.set(profileRef, {callsign, teamId: ''});
+      await batch.commit();
+      await animateAccess();
+      await openTerminal({callsign, teamId: ''});
+      return;
+    }
     if (registering) {
       const teamRef = doc(db, 'teams', teamKey);
       try {
@@ -449,6 +524,7 @@ if (!firebaseConfig) {
         if (profile.exists()) {
           showAccess(undefined);
           byId('registerTeam').disabled = true;
+          byId('registerSolo').disabled = true;
           enroll.elements.callsign.value = profile.data().callsign;
           return;
         }
@@ -476,3 +552,25 @@ if (!firebaseConfig) {
     byId('retryAccess').hidden = false;
   }
 }
+
+const expired = new Set();
+setInterval(() => {
+  if (!identity) return;
+  let changed = false;
+  for (const contract of contracts.values()) {
+    if (!contract.closesAt || contract.closesAt.toMillis() > Date.now() || expired.has(contract.id)) continue;
+    expired.add(contract.id);
+    changed = true;
+  }
+  if (changed) {
+    renderContracts();
+    if (dialog.open) {
+      if (!canAccept(contracts.get(activeContract) ?? {})) confirmation.hidden = true;
+      renderDossier();
+    }
+  }
+  for (const node of document.querySelectorAll('[data-clock]')) {
+    const contract = contracts.get(node.dataset.clock);
+    if (contract?.closesAt) node.textContent = countdown(contract);
+  }
+}, 1000);

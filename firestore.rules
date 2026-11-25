@@ -3,6 +3,13 @@ service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
     function profilePath() { return /databases/$(db)/documents/pilots/$(request.auth.uid); }
+    function master() {
+      return signedIn() && exists(/databases/$(db)/documents/masters/$(request.auth.uid));
+    }
+    match /masters/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+
     function enrolled() { return signedIn() && exists(profilePath()); }
     function pilot() { return get(profilePath()).data; }
     function invitePath(code) { return /databases/$(db)/documents/invites/$(code); }
@@ -32,7 +39,8 @@ service cloud.firestore {
 
     match /pilots/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow read: if enrolled() && resource.data.teamId == pilot().teamId;
+      allow read, create, update: if master();
+      allow read: if enrolled() && pilot().teamId != '' && resource.data.teamId == pilot().teamId;
       allow update: if enrolled() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['realName', 'mechName', 'licenseLevel'])
         && request.resource.data.realName is string && request.resource.data.realName.size() <= 80
@@ -48,7 +56,8 @@ service cloud.firestore {
         && request.resource.data.callsign.matches('.*[^ ].*')
         && request.resource.data.teamId is string
         && (
-          (exists(/databases/$(db)/documents/teams/$(request.resource.data.teamId))
+          request.resource.data.teamId == ''
+          || (exists(/databases/$(db)/documents/teams/$(request.resource.data.teamId))
             && validInvite(uid, request.resource.data.teamId))
           || createsOwnTeam(request.resource.data.teamId)
         );
@@ -60,6 +69,7 @@ service cloud.firestore {
     }
 
     match /teams/{teamId} {
+      allow read, create, update: if master();
       allow get: if signedIn();
       allow create: if signedIn() && !enrolled()
         && request.resource.data.keys().hasOnly(['name', 'owner'])
@@ -72,19 +82,57 @@ service cloud.firestore {
     }
 
     match /dispatches/{id} {
-      allow read: if enrolled();
+      allow read: if enrolled() || master();
+      allow create, update: if master();
+    }
+
+    function registrationOpen() {
+      return resource.data.get('closesAt', null) == null || request.time < resource.data.closesAt;
+    }
+
+    function participantKey() {
+      return pilot().teamId == '' ? 'pilot:' + request.auth.uid : 'team:' + pilot().teamId;
+    }
+
+    function participantName() {
+      return pilot().teamId == '' ? pilot().callsign :
+        get(/databases/$(db)/documents/teams/$(pilot().teamId)).data.name;
+    }
+
+    function newRegistration() {
+      let before = resource.data.get('registrations', {});
+      let after = request.resource.data.registrations;
+      let key = participantKey();
+      let entry = after[key];
+      let audience = resource.data.get('audience', 'teams');
+      let limit = resource.data.get('capacity', 0);
+      return !before.keys().hasAny([key])
+        && after.diff(before).affectedKeys().hasOnly([key])
+        && (audience == 'both' || audience == (pilot().teamId == '' ? 'solo' : 'teams'))
+        && (resource.data.open == true ? (limit == 0 || after.size() <= limit) : after.size() == 1)
+        && entry.keys().hasOnly(['name', 'callsign', 'at'])
+        && entry.name == participantName() && entry.callsign == pilot().callsign
+        && entry.at == request.time;
     }
 
     match /contracts/{id} {
-      allow read: if enrolled();
-      allow update: if enrolled()
+      allow read: if enrolled() || master();
+      allow create, update: if master();
+      allow update: if enrolled() && pilot().get('npc', false) == false
         && !resource.data.keys().hasAny(['acceptedBy'])
-        && (!resource.data.keys().hasAny(['assignedTeam']) || resource.data.assignedTeam == pilot().teamId)
-        && (resource.data.type != 'Compulsório' || resource.data.assignedTeam == pilot().teamId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedBy', 'acceptedTeam', 'acceptedAt'])
-        && request.resource.data.acceptedBy == pilot().callsign
-        && request.resource.data.acceptedTeam == pilot().teamId
-        && request.resource.data.acceptedAt == request.time;
+        && registrationOpen()
+        && (resource.data.get('assignedTeam', '') == '' || resource.data.assignedTeam == pilot().teamId)
+        && (resource.data.type != 'Compulsório' || (pilot().teamId != '' && resource.data.assignedTeam == pilot().teamId))
+        && (
+          (resource.data.keys().hasAny(['open'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registrations'])
+            && newRegistration())
+          || (!resource.data.keys().hasAny(['open']) && pilot().teamId != ''
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedBy', 'acceptedTeam', 'acceptedAt'])
+            && request.resource.data.acceptedBy == pilot().callsign
+            && request.resource.data.acceptedTeam == pilot().teamId
+            && request.resource.data.acceptedAt == request.time)
+        );
     }
   }
 }

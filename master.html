@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian — Painel do mestre</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="player.css">
+<script type="module" src="js/master.js"></script></head>
+<body><header class="bar"><div class="brand">MERIDIAN</div><span class="terminal-mode">Painel do mestre</span></header>
+<main>
+<form id="login" class="pilot-profile">
+<h1>Acesso do mestre</h1><label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+<label>Senha<input name="password" type="password" autocomplete="current-password" required></label><button>Entrar</button>
+</form>
+<p id="status" role="status"></p>
+<div id="admin" hidden>
+<button id="logout" class="secondary">Sair</button>
+<form id="publish" class="pilot-profile">
+<h2>Publicar contrato</h2>
+<div class="profile-fields">
+<label>Título<input name="title" required></label><label>Contratante<input name="issuer" required></label>
+<label>Local<input name="location"></label><label>Recompensa<input name="reward"></label>
+<label>Janela de partida<input name="deadline"></label><label>Encerramento das inscrições<input name="closesAt" type="datetime-local"></label>
+<label>Modalidade<select name="type"><option>Convencional</option><option>Emergencial</option><option>Compulsório</option></select></label>
+<label>Equipe designada<select name="assignedTeam" id="assignedTeam"><option value="">Nenhuma</option></select></label>
+<label>Participantes<select name="audience"><option value="teams">Equipes</option><option value="solo">Independentes</option><option value="both">Ambos</option></select></label>
+<label>Limite de inscritos em contrato aberto<input name="capacity" type="number" min="0" max="1000" step="1" value="0"><small>0 para vagas sem limite</small></label>
+</div>
+<label><input type="checkbox" name="open" style="width:auto;display:inline"> Aberto a múltiplos participantes</label>
+<label><input type="checkbox" name="featured" style="width:auto;display:inline"> Destacar no mural</label>
+<label>Critério de recompensa<select name="rewardMode"><option value="">Conforme o dossiê</option><option value="cooperative">Cooperativo · por entrega</option><option value="competitive">Competitivo · primeiro a cumprir</option></select></label>
+<label>Condições da recompensa<textarea name="terms" placeholder="Informe se o pagamento é por entrega ou para quem cumprir primeiro."></textarea></label>
+<label>Situação<textarea name="situation"></textarea></label><label>Objetivos<textarea name="brief" required placeholder="Um por linha"></textarea></label>
+<button>Publicar contrato</button>
+</form>
+<form id="npc" class="pilot-profile">
+<h2>Equipes e pilotos NPC</h2>
+<label>Equipe existente<select name="teamId" id="npcTeam"><option value="">Independente</option></select></label>
+<label>Codinome de novo NPC<input name="callsign" maxlength="40" required></label>
+<button>Criar piloto NPC</button>
+</form>
+<div id="registry" class="pilot-profile"><h2>Registros existentes</h2><ul id="npcRoster"></ul></div>
+<form id="assign" class="pilot-profile">
+<h2>Atribuir contrato a NPC</h2>
+<label>Contrato<select name="contractId" id="npcContract" required></select></label>
+<label>Participante<select name="participant" id="npcParticipant" required></select></label>
+<button>Registrar aceite</button>
+</form>
+</div>
+</main></body></html>
