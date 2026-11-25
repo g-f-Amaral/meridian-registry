@@ -82,14 +82,14 @@ input, select, textarea { display: block; width: 100%; color: var(--text); backg
 textarea { min-height: 5rem; }
 .checkbox { align-self: end; }
 .checkbox input { display: inline-block; width: auto; accent-color: var(--accent); }
-#contractDialog { padding: 0; width: min(1050px, calc(100% - 32px)); max-height: none; overflow: hidden; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+#contractDialog { padding: 0; width: 94vw; max-width: none; height: 92dvh; max-height: none; overflow: hidden; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 #contractDialog::backdrop { background: #070909c7; }
 body:has(#contractDialog[open]) { overflow: hidden; }
-.viewer { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); }
+.viewer { display: flex; flex-direction: column; height: 100%; }
 .viewer-bar, .viewer-footer { padding: .65rem clamp(1rem, 3vw, 1.5rem); background: var(--sidebar); }
 .viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); font: 500 .8rem/1.5 var(--mono); text-transform: uppercase; }
 #closeContract { font-size: 1.3rem; padding: .15rem .65rem; }
-.viewer-page { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 4vw, 2.5rem); }
+.viewer-page { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 4vw, 2.5rem); }
 .contract-paper h2, .receipt-card h2 { font: 700 clamp(2rem, 5.5vw, 4rem)/.95 var(--display); text-transform: uppercase; margin: .6rem 0; }
 .dossier-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); align-items: start; gap: 1.5rem; border-top: 1px solid var(--line); padding-top: 1.15rem; margin-top: 1.15rem; }
 .contract-overview, .receipt-details { padding: 1rem; }
@@ -119,6 +119,4 @@ body:has(#contractDialog[open]) { overflow: hidden; }
   .contract-summary.featured .summary-side { border-left: 0; padding-left: 0; }
   .board-count { min-width: 0; }
   #contractDialog { width: 100%; max-width: none; height: 100dvh; margin: 0; border: 0; }
-  .viewer { height: 100%; max-height: none; }
-  .viewer-page { flex: 1; }
 }
