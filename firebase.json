@@ -21,6 +21,26 @@
         "destination": "/player.html",
         "type": 302
       }
+    ],
+    "headers": [
+      {
+        "source": "/player.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/js/player.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
     ]
   }
 }
