@@ -120,3 +120,30 @@ body:has(#contractDialog[open]) { overflow: hidden; }
   .board-count { min-width: 0; }
   #contractDialog { width: 100%; max-width: none; height: 100dvh; margin: 0; border: 0; }
 }
+
+/* Terminal chrome and dossier hierarchy */
+.bar .sub { color: var(--muted); font: 400 .69rem/1.4 var(--mono); margin-top: .28rem; }
+.terminal-mode { display: flex; align-items: center; gap: .55rem; }
+.terminal-mode::before { content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.mode-divider { color: var(--muted); }
+.sidebar { display: flex; flex-direction: column; }
+.sidebar-sector { border-top: 1px solid var(--line); margin-top: 1.8rem; padding-top: 1rem; }
+.sidebar-sector .section-label { margin: 0 0 .3rem; }
+.sidebar-sector strong { font: 700 1.5rem/1 var(--display); text-transform: uppercase; }
+.sidebar-footer { margin-top: auto; padding-top: 2rem; color: var(--muted); font: 400 .7rem/1.45 var(--mono); text-transform: uppercase; }
+.viewer-page { padding: clamp(1rem, 4.5vw, 4.75rem); }
+.contract-paper h2 { font-size: clamp(2rem, 6vw, 5.25rem); }
+.preview .contract-paper h2 { font-size: clamp(2rem, 5vw, 3rem); }
+.dossier-grid { gap: clamp(1.25rem, 3vw, 3rem); }
+.contract-copy h3 { margin-bottom: .75rem; }
+.dossier-situation { border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
+.contract-overview { padding: clamp(1rem, 2vw, 1.6rem); }
+.contract-overview .contract-reward { padding-bottom: .9rem; border-bottom: 1px solid var(--line); }
+.contract-overview .contract-reward dd { font: 700 clamp(1.5rem, 3vw, 2.75rem)/1.05 var(--display); }
+@media (max-width: 760px) {
+  .sidebar-sector { display: none; }
+  .sidebar-footer { margin: .55rem 0 .2rem; padding: 0; }
+}
+@media (max-width: 560px) {
+  .terminal-mode { font-size: .65rem; text-align: right; }
+}
