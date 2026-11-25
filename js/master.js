@@ -305,3 +305,38 @@ byId('assign').onsubmit = async event => {
     status.textContent = 'Aceite registrado.';
   } catch (error) { showError(error); }
 };
+
+byId('publishDispatch').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  if (button.disabled) return;
+
+  const values = Object.fromEntries(new FormData(form));
+  const title = values.title.trim();
+  const body = values.body.trim();
+  const feedback = byId('dispatchPublishStatus');
+  if (!title || !body) {
+    feedback.textContent = 'Preencha o título e a mensagem.';
+    return;
+  }
+
+  button.disabled = true;
+  feedback.textContent = 'Publicando…';
+  try {
+    await addDoc(collection(db, 'dispatches'), {
+      kind: values.kind,
+      title,
+      body,
+      channel: values.channel.trim(),
+      inUniverseDate: values.inUniverseDate.trim(),
+      publishedAt: serverTimestamp()
+    });
+    form.reset();
+    feedback.textContent = 'Transmissão publicada no mural dos jogadores.';
+  } catch {
+    feedback.textContent = 'A transmissão não foi publicada. Confira sua sessão e tente novamente.';
+  } finally {
+    button.disabled = false;
+  }
+};

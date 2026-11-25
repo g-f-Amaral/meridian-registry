@@ -7,7 +7,7 @@
 <title>Meridian — Terminal de pilotos</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="player.css?v=master-sections">
-<script type="module" src="js/player.js?v=master-sections"></script>
+<script type="module" src="js/player.js?v=dispatch-board"></script>
 </head>
 <body>
 <header class="bar"><svg width="52" height="44" viewBox="0 0 112 96" aria-hidden="true"><g fill="#eef0e8"><path d="M56 2 81 29 56 56 31 29Z"/><path d="M27 34 52 61 27 88 2 61Z"/><path d="M85 34 110 61 85 88 60 61Z"/></g><path fill="#ff7448" d="M56 65 77 90H35Z"/></svg>
@@ -104,6 +104,7 @@
   <nav class="master-nav" aria-label="Seções da área do mestre">
     <button type="button" class="secondary" data-master-page="masterContracts" aria-pressed="true">Publicar contratos</button>
     <button type="button" class="secondary" data-master-page="masterNpcs" aria-pressed="false">NPCs</button>
+    <button type="button" class="secondary" data-master-page="masterDispatches" aria-pressed="false">Transmissões</button>
   </nav>
 <section id="masterContracts" aria-label="Publicar contratos">
 <div class="master-editor">
@@ -157,6 +158,22 @@
 <button>Registrar aceite</button>
 </form>
 
+</section>
+<section id="masterDispatches" aria-label="Transmissões" hidden>
+  <form id="publishDispatch" class="pilot-profile">
+    <h2>Publicar transmissão</h2>
+    <div class="profile-fields">
+      <label>Tipo<select name="kind"><option value="notice">Aviso</option><option value="news">Notícia</option></select></label>
+      <label>Canal ou emissor<input name="channel" maxlength="100" placeholder="Ex.: Rádio de Autarch"></label>
+      <label>Data no universo<input name="inUniverseDate" maxlength="80"></label>
+    </div>
+    <label>Título<input name="title" required maxlength="150"></label>
+    <label>Mensagem<textarea name="body" required maxlength="12000" rows="6"></textarea></label>
+    <button>Publicar para os jogadores</button>
+    <p id="dispatchPublishStatus" role="status"></p>
+  </form>
+  <h2>Transmissões publicadas</h2>
+  <div id="masterBulletins"></div>
 </section>
 </template>
 </body>

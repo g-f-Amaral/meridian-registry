@@ -302,16 +302,18 @@ for (const button of document.querySelectorAll('[data-panel]')) {
   };
 }
 
-function renderDispatches(items) {
+function renderDispatches(items, target = byId('bulletins')) {
   items.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0));
-  byId('bulletins').replaceChildren(...items.map(message => {
+  target.replaceChildren(...items.map(message => {
     const card = element('article', '', 'transmission');
-    if (message.channel) card.append(element('p', message.channel, 'section-label'));
+    const kind = {notice: 'Aviso', news: 'Notícia'}[message.kind];
+    const label = [kind, message.channel].filter(Boolean).join(' / ');
+    if (label) card.append(element('p', label, 'section-label'));
     card.append(element('h2', message.title), element('p', message.body));
     if (message.inUniverseDate) card.append(element('p', message.inUniverseDate, 'section-label'));
     return card;
   }));
-  if (!items.length) byId('bulletins').textContent = 'Nenhuma transmissão no canal da Omninet.';
+  if (!items.length) target.textContent = 'Nenhuma transmissão no canal da Omninet.';
 }
 
 function showMaster() {
@@ -591,7 +593,7 @@ byId('dossierLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=master-sections').then(({ mountMaster }) => {
+  import('./master.js?v=dispatch-board').then(({ mountMaster }) => {
     mountMaster({
       show: showMaster,
       hide() {
@@ -606,7 +608,10 @@ if (masterMode) {
         renderContracts();
         if (dialog.open) renderDossier();
       },
-      dispatches: renderDispatches,
+      dispatches(records) {
+        renderDispatches(records);
+        renderDispatches(records, byId('masterBulletins'));
+      },
       teams(records) {
         byId('roster').replaceChildren(...records.map(team => element('li', team.name)));
       },
