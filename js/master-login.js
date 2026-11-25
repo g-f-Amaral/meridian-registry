@@ -10,6 +10,27 @@ const form = document.getElementById('masterLogin');
 const status = document.getElementById('loginStatus');
 const masterEmail = 'amaral@meridian-omni.web.app';
 
+function loginError(error) {
+  switch (error.code) {
+    case 'auth/operation-not-allowed':
+      return 'Habilite E-mail/senha em Authentication no projeto meridian-omni.';
+    case 'auth/user-disabled':
+      return 'A conta de mestre está desativada no Firebase.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'O Firebase recusou o acesso. Confira se a conta amaral@meridian-omni.web.app existe em Authentication e use a senha cadastrada nela.';
+    case 'auth/too-many-requests':
+      return 'O Firebase bloqueou novas tentativas temporariamente. Aguarde antes de tentar novamente.';
+    case 'auth/network-request-failed':
+      return 'A conexão com o Firebase falhou. Tente novamente.';
+    case 'permission-denied':
+      return 'A autenticação passou, mas o Firestore recusou a consulta da permissão. Confira as regras publicadas.';
+    default:
+      return 'Não foi possível concluir o acesso ao painel.';
+  }
+}
+
 form.onsubmit = async event => {
   event.preventDefault();
   const data = new FormData(form);
@@ -26,13 +47,13 @@ form.onsubmit = async event => {
     const permission = await getDoc(doc(db, 'masters', user.uid));
     if (!permission.exists()) {
       await signOut(auth);
-      status.textContent = 'Esta conta ainda não tem acesso de mestre.';
+      status.textContent = 'A senha foi aceita. Cadastre o UID desta conta na coleção masters do Firestore.';
       return;
     }
     form.elements.password.value = '';
     location.replace('master.html');
-  } catch {
-    status.textContent = 'Não foi possível entrar. Confira a senha e a configuração da conta.';
+  } catch (error) {
+    status.textContent = loginError(error);
   } finally {
     button.disabled = false;
   }
