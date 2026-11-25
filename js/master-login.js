@@ -8,7 +8,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const form = document.getElementById('masterLogin');
 const status = document.getElementById('loginStatus');
-const masterEmail = 'amaral@meridian-omni.web.app';
+const masterEmail = 'amaral@meridian.omni';
 
 function loginError(error) {
   switch (error.code) {
@@ -19,7 +19,7 @@ function loginError(error) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'O Firebase recusou o acesso. Confira se a conta amaral@meridian-omni.web.app existe em Authentication e use a senha cadastrada nela.';
+      return 'O Firebase recusou o acesso. Confira se a conta amaral@meridian.omni existe em Authentication e use a senha cadastrada nela.';
     case 'auth/too-many-requests':
       return 'O Firebase bloqueou novas tentativas temporariamente. Aguarde antes de tentar novamente.';
     case 'auth/network-request-failed':
