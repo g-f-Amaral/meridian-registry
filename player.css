@@ -1,0 +1,11 @@
+.access-panel { max-width: 38rem; margin: 5rem auto; }
+#enroll, .transmission { border: 1px solid var(--line); background: var(--panel); padding: 1.4rem; margin: 1.2rem 0; }
+#pilotName { overflow-wrap: anywhere; }
+#teamName, #missionStatus, .transmission time { color: var(--muted); }
+#roster { list-style: none; padding: 0; }
+#roster li { background: var(--panel); border-bottom: 1px solid var(--line); padding: 1rem; }
+#acceptForm { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+#acceptStatus:empty, #missionStatus:empty { display: none; }
+#acceptStatus { flex-basis: 100%; }
+.dossier-receipt { color: var(--success); margin-top: 1.5rem; }
+.transmission p { white-space: pre-wrap; }

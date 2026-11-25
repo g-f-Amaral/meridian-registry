@@ -1,0 +1,31 @@
+# Meridian Registry
+
+O mural local abre pelo `index.html`. O terminal de pilotos abre pelo `player.html` via HTTP ou HTTPS.
+
+## Conectar o terminal
+
+1. No Firebase, crie um projeto, registre um aplicativo Web e copie a configuração pública em `js/firebase-config.js`. Esse arquivo recebe a configuração do aplicativo Web, sem chaves de conta de serviço.
+2. Habilite o provedor **Anônimo** no Firebase Authentication e crie um banco Firestore em modo de produção.
+3. Na pasta do projeto, publique o Hosting e as regras com a Firebase CLI. Use o ID do projeto que você configurou.
+
+```powershell
+firebase login
+firebase deploy --only hosting,firestore:rules --project SEU_ID_DE_PROJETO
+```
+
+## Preparar a campanha no Firestore
+
+Crie os documentos pelo Console do Firebase, usando os IDs e tipos abaixo. O console é a interface administrativa desta versão.
+
+| Coleção e ID | Campos |
+| --- | --- |
+| `teams/autarch-01` | `name` (string), por exemplo `Órbita Cinza` |
+| `invites/{código}` | `teamId` (string), por exemplo `autarch-01`, e `active` (boolean) |
+| `contracts/estacao-de-fronteira` | `title`, `issuer`, `type`, `brief`, `reward`, `location`, `deadline` (strings) |
+| `dispatches/boletim-01` | `title`, `body`, `channel`, `inUniverseDate` (strings), `publishedAt` (timestamp para ordenação) |
+
+Gere um código aleatório por equipe. O ID do documento aceita 16 a 128 caracteres entre letras, números, hífen e sublinhado. Por exemplo, no PowerShell, use `[guid]::NewGuid().ToString("N")`. Compartilhe a URL de Hosting com `/player.html?convite=SEU_CODIGO` ou envie o código em separado. O piloto escolhe o codinome no primeiro acesso. A sessão fica no navegador em que ele se cadastrou. Desativar um convite bloqueia novas entradas por ele.
+
+Para publicar um contrato, use a coleção `contracts`. Todos os pilotos cadastrados podem ler essa coleção, então mantenha rascunhos e anotações do mestre em outra coleção. Em `type`, use `Convencional`, `Compulsório` ou `Emergencial`. Para um compulsório, informe o ID da equipe em `assignedTeam`. Para uma oferta convencional, esse campo é opcional. Cada linha de `brief` vira um objetivo numerado. Os campos opcionais `situationTitle`, `situation`, `terms`, `threat`, `crew`, `authority`, `image` (URL HTTPS) e `imageAlt` complementam o dossiê. O booleano `featured` indica destaque no mural.
+
+As regras validam participações por convite e restringem a escrita de pilotos aos próprios cadastros e ao aceite de contratos disponíveis. O aceite usa uma transação e registra o codinome, a equipe e o horário no banco. Os dados locais da demonstração permanecem no navegador onde foram criados. Para disponibilizar esses contratos no terminal, cadastre-os na coleção publicada.

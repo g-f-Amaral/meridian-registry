@@ -1,0 +1,26 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "README.md",
+      "**/.*",
+      "**/node_modules/**",
+      "index.html",
+      "js/app.js",
+      "js/storage.js",
+      "js/contracts-view.js"
+    ],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "/player.html",
+        "type": 302
+      }
+    ]
+  }
+}

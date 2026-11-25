@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function profilePath() { return /databases/$(db)/documents/pilots/$(request.auth.uid); }
+    function enrolled() { return signedIn() && exists(profilePath()); }
+    function pilot() { return get(profilePath()).data; }
+    function invitePath(code) { return /databases/$(db)/documents/invites/$(code); }
+
+    function validInvite(uid, teamId) {
+      let code = getAfter(/databases/$(db)/documents/enrollment/$(uid)).data.invite;
+      let invite = get(invitePath(code)).data;
+      return invite.active == true && invite.teamId == teamId;
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn() && resource.data.active == true;
+    }
+
+    match /enrollment/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['invite'])
+        && request.resource.data.invite is string
+        && request.resource.data.invite.matches('[A-Za-z0-9_-]{16,128}');
+    }
+
+    match /pilots/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if enrolled() && resource.data.teamId == pilot().teamId;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['callsign', 'teamId'])
+        && request.resource.data.callsign is string
+        && request.resource.data.callsign.size() <= 40
+        && request.resource.data.callsign.matches('.*[^ ].*')
+        && request.resource.data.teamId is string
+        && validInvite(uid, request.resource.data.teamId)
+        && exists(/databases/$(db)/documents/teams/$(request.resource.data.teamId));
+    }
+
+    match /teams/{teamId} {
+      allow get: if enrolled() && pilot().teamId == teamId;
+    }
+
+    match /dispatches/{id} {
+      allow read: if enrolled();
+    }
+
+    match /contracts/{id} {
+      allow read: if enrolled();
+      allow update: if enrolled()
+        && !resource.data.keys().hasAny(['acceptedBy'])
+        && (!resource.data.keys().hasAny(['assignedTeam']) || resource.data.assignedTeam == pilot().teamId)
+        && (resource.data.type != 'Compulsório' || resource.data.assignedTeam == pilot().teamId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedBy', 'acceptedTeam', 'acceptedAt'])
+        && request.resource.data.acceptedBy == pilot().callsign
+        && request.resource.data.acceptedTeam == pilot().teamId
+        && request.resource.data.acceptedAt == request.time;
+    }
+  }
+}
