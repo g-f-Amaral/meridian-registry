@@ -42,14 +42,34 @@
 <button>Cadastrar empresa</button><p id="companyStatus" role="status"></p>
 </form><ul id="companyList"></ul></section>
 </main>
-<dialog id="confirmation"><form method="dialog" id="confirmForm"><h2 id="dialogTitle"></h2><p id="dialogText"></p><label>Callsign<input name="pilot" required maxlength="40"></label><button formnovalidate value="cancel" class="secondary">Voltar</button> <button value="confirm">Confirmar</button></form></dialog>
+<dialog id="contractDialog" aria-labelledby="documentTitle">
+  <div class="viewer">
+    <div class="viewer-bar"><span>Meridian · Ficha do contrato</span><button id="closeContract" class="secondary" type="button" aria-label="Fechar contrato" autofocus>×</button></div>
+    <div id="contractDocument" class="viewer-page"></div>
+    <footer class="viewer-footer">
+      <p id="contractReceipt" role="status" hidden></p>
+      <button id="startConfirmation" type="button">Aceitar contrato</button>
+      <form id="confirmForm" hidden>
+        <p id="dialogText"></p>
+        <label>Callsign<input name="pilot" required maxlength="40"></label>
+        <div class="viewer-actions"><button id="cancelConfirmation" class="secondary" type="button">Voltar</button><button type="submit">Confirmar</button></div>
+      </form>
+    </footer>
+  </div>
+</dialog>
+<template id="contractSummary">
+  <article class="contract-summary">
+    <div><div class="issuer"><img alt="" hidden><span></span></div><h2></h2><span class="chip"></span></div>
+    <dl></dl>
+    <button class="secondary" type="button">Abrir contrato</button>
+  </article>
+</template>
 <template id="contractCard">
-<article>
+<article class="contract-paper">
 <div class="issuer"><img alt="" hidden><span></span></div>
 <h2></h2><span class="chip"></span>
 <div class="contract-overview"><section><h3>Informações do contrato</h3><dl></dl></section><img class="reference" hidden></div>
 <div class="contract-copy"><h3>Objetivos</h3><p class="brief"></p><h3 class="terms-heading"></h3><p class="terms"></p></div>
-<button></button><p class="receipt" hidden></p>
 </article>
 </template>
 </body>
