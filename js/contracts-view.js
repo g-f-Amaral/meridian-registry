@@ -97,6 +97,7 @@ function populateDetails(list, contract, full = false) {
   for (const [label, value] of details) {
     if (!value) continue;
     const cell = document.createElement('div');
+    if (label === 'Recompensa') cell.className = 'contract-reward';
     const term = document.createElement('dt');
     const detail = document.createElement('dd');
     term.textContent = label;
@@ -115,6 +116,9 @@ function renderCard(contract, preview = false) {
   if (!preview) get('h2').id = 'documentTitle';
   const reference = get('.reference');
   setImage(reference, contract.image, contract.imageAlt || 'Imagem de referência do contrato');
+  const situation = get('.dossier-situation');
+  situation.hidden = !contract.situation?.trim();
+  situation.querySelector('p').textContent = contract.situation ?? '';
   get('.brief').textContent = contract.brief || 'Os objetivos aparecem aqui.';
   get('.terms-heading').textContent = headings[contract.model]?.[1] ?? 'Condições';
   get('.contract-terms').hidden = !contract.terms;
