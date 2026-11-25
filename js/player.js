@@ -350,7 +350,8 @@ function showAccess(mode, message = '') {
   enroll.elements.team.disabled = !registering;
   enroll.elements.team.required = registering;
   byId('enrollSubmit').textContent = registering ? 'Criar equipe' : 'Entrar';
-  byId('passwordAnimation').hidden = true;
+  byId('passwordAnimation').hidden = mode !== 'login';
+  byId('illustrativePassword').value = '';
   accessStatus.textContent = message;
   if (mode) (registering ? enroll.elements.team : enroll.elements.callsign).focus();
 }
@@ -362,15 +363,14 @@ byId('backToAccess').onclick = () => showAccess(invitedTeam ? 'invite' : undefin
   invitedTeam ? 'Convite para ' + invitedTeam + '.' : '');
 
 async function animateAccess() {
-  const animation = byId('passwordAnimation');
-  const output = animation.querySelector('output');
-  animation.hidden = false;
+  if (accessMode !== 'login') return;
+  const field = byId('illustrativePassword');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    output.textContent = '••••••••';
+    field.value = '••••••••';
     return;
   }
   for (let count = 1; count <= 8; count++) {
-    output.textContent = '•'.repeat(count);
+    field.value = '•'.repeat(count);
     await new Promise(resolve => setTimeout(resolve, 55));
   }
 }
