@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/fireba
 import { getAuth, onAuthStateChanged, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {
   collection, doc, getDoc, getFirestore, onSnapshot, query, runTransaction,
-  serverTimestamp, updateDoc, where, writeBatch
+  deleteDoc, serverTimestamp, updateDoc, where, writeBatch
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -300,6 +300,7 @@ async function openTerminal(profile) {
   profileForm.elements.mechName.value = profile.mechName ?? '';
   byId('access').hidden = true;
   byId('playerTerminal').hidden = false;
+  byId('pilotLogout').hidden = false;
   byId('missionStatus').textContent = 'Consultando o registro Meridian…';
   for (const stop of subscriptions) stop();
   subscriptions = [
@@ -530,6 +531,23 @@ enroll.onsubmit = async event => {
     byId('backToAccess').disabled = false;
   }
 };
+
+async function exitPilot() {
+  const buttons = [byId('pilotLogout'), byId('dossierLogout')];
+  for (const button of buttons) button.disabled = true;
+  try {
+    await deleteDoc(doc(db, 'pilotSessions', auth.currentUser.uid));
+    for (const stop of subscriptions) stop();
+    location.replace(location.pathname);
+  } catch {
+    if (dialog.open) dialog.close();
+    byId('terminalStatus').textContent = 'Não foi possível encerrar a sessão. Tente novamente.';
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
+byId('pilotLogout').onclick = exitPilot;
+byId('dossierLogout').onclick = exitPilot;
 
 byId('retryAccess').onclick = () => location.reload();
 if (!firebaseConfig) {

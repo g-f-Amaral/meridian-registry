@@ -100,6 +100,7 @@ onAuthStateChanged(auth, async user => {
   for (const stop of subscriptions) stop();
   subscriptions = [];
   byId('admin').hidden = true;
+  byId('logout').hidden = true;
   if (!user) {
     location.replace('master-login.html');
     return;
@@ -113,6 +114,7 @@ onAuthStateChanged(auth, async user => {
     }
     status.textContent = '';
     byId('admin').hidden = false;
+    byId('logout').hidden = false;
     subscriptions = [
       watch('teams', records => { teams = records; renderRegistry(); }),
       watch('pilots', records => { pilots = records; renderRegistry(); }),

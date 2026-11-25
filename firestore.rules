@@ -33,6 +33,7 @@ service cloud.firestore {
     }
 
     match /pilotSessions/{uid} {
+      allow delete: if signedIn() && request.auth.uid == uid;
       allow create, update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['pilotId', 'key'])
         && request.resource.data.key is string
