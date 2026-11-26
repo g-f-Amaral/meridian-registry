@@ -5,7 +5,7 @@ import {
   deleteDoc, serverTimestamp, updateDoc, where, writeBatch
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
-import { mountFinance } from './finance.js?v=finance';
+import { mountFinance } from './finance.js?v=release-archived-slot';
 
 const byId = id => document.getElementById(id);
 const accessStatus = byId('accessStatus');
