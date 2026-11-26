@@ -351,20 +351,46 @@ export function mountFinance({db, identity, master = false, canRepresent = () =>
   }
 
   function changePayment(record, reverse) {
-    openForm(reverse ? 'Estornar pagamento' : 'Devolver solicitação', [
-      node('p', record.title), field('Motivo', textInput('reason'))
-    ], reverse ? 'Confirmar estorno' : 'Devolver', async data => {
-      const reason = data.get('reason').trim();
-      if (!reason) throw new Error('Informe o motivo.');
-      const reference = doc(db, 'settlements', record.id);
-      await runTransaction(db, async transaction => {
-        const latest = (await transaction.get(reference)).data();
-        if (latest?.status !== (reverse ? 'paid' : 'pending')) throw new Error('A solicitação foi atualizada.');
-        transaction.update(reference, reverse
-          ? {status: 'reversed', reversalReason: reason, reversedAt: serverTimestamp()}
-          : {status: 'returned', reason});
+    const fields = [node('p', record.title), field('Motivo', textInput('reason'))];
+    if (reverse && !record.teamId) {
+      const release = node('input', '', 'finance-release-slot');
+      release.type = 'checkbox';
+      release.name = 'releaseSlot';
+      release.style.width = 'auto';
+      release.style.display = 'inline-block';
+      const label = node('label');
+      label.append(release, ' Liberar a vaga do piloto arquivado no contrato aberto');
+      fields.push(label);
+    }
+    openForm(reverse ? 'Estornar pagamento' : 'Devolver solicitação', fields,
+      reverse ? 'Confirmar estorno' : 'Devolver', async data => {
+        const reason = data.get('reason').trim();
+        if (!reason) throw new Error('Informe o motivo.');
+        const reference = doc(db, 'settlements', record.id);
+        await runTransaction(db, async transaction => {
+          const latest = (await transaction.get(reference)).data();
+          if (latest?.status !== (reverse ? 'paid' : 'pending')) throw new Error('A solicitação foi atualizada.');
+          if (reverse && data.has('releaseSlot')) {
+            const pilotId = latest.pilotIds?.[0];
+            if (latest.teamId || latest.pilotIds?.length !== 1 || latest.participantKey !== 'pilot:' + pilotId) {
+              throw new Error('Somente o aceite de um piloto independente pode ser removido aqui.');
+            }
+            const pilot = (await transaction.get(doc(db, 'pilots', pilotId))).data();
+            if (pilot && !pilot.archived) throw new Error('Arquive o piloto antes de liberar a vaga.');
+            const contractRef = doc(db, 'contracts', latest.contractId);
+            const contract = (await transaction.get(contractRef)).data();
+            if (!contract?.open) throw new Error('A vaga só pode ser liberada em um contrato aberto.');
+            if (Object.hasOwn(contract.registrations ?? {}, latest.participantKey)) {
+              const registrations = {...contract.registrations};
+              delete registrations[latest.participantKey];
+              transaction.update(contractRef, {registrations});
+            }
+          }
+          transaction.update(reference, reverse
+            ? {status: 'reversed', reversalReason: reason, reversedAt: serverTimestamp()}
+            : {status: 'returned', reason});
+        });
       });
-    });
   }
 
   function accountPanel(title, account, allowMovement) {
