@@ -633,6 +633,12 @@ async function openTerminal(profile) {
   ];
 }
 
+let passwordTimer;
+let passwordRun;
+let passwordVersion = 0;
+const callsignInput = enroll.elements.callsign;
+const passwordField = byId('illustrativePassword');
+
 function showAccess(mode, message = '') {
   accessMode = mode;
   const registering = mode === 'register';
@@ -647,7 +653,8 @@ function showAccess(mode, message = '') {
   if (mode === 'register' || mode === 'solo') enroll.elements.callsign.value = '';
   if (mode === 'login' && rememberedCallsign) enroll.elements.callsign.value = rememberedCallsign;
   byId('passwordAnimation').hidden = mode !== 'login';
-  byId('illustrativePassword').value = '';
+  resetPasswordAnimation();
+  schedulePasswordAnimation();
   accessStatus.textContent = message;
   if (mode) (registering ? enroll.elements.team : enroll.elements.callsign).focus();
 }
@@ -658,18 +665,46 @@ byId('loginPilot').onclick = () => showAccess('login', 'Informe seu codinome reg
 byId('backToAccess').onclick = () => showAccess(invitedTeam ? 'invite' : undefined,
   invitedTeam ? 'Convite para ' + invitedTeam + '.' : '');
 
-async function animateAccess() {
-  if (accessMode !== 'login') return;
-  const field = byId('illustrativePassword');
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    field.value = '••••••••';
-    return;
-  }
-  for (let count = 1; count <= 8; count++) {
-    field.value = '•'.repeat(count);
-    await new Promise(resolve => setTimeout(resolve, 55));
-  }
+function resetPasswordAnimation() {
+  clearTimeout(passwordTimer);
+  passwordVersion++;
+  passwordRun = undefined;
+  passwordField.value = '';
 }
+
+function schedulePasswordAnimation() {
+  if (accessMode !== 'login' || !callsignInput.value.trim()) return;
+  passwordTimer = setTimeout(animateAccess, 420);
+}
+
+function animateAccess() {
+  clearTimeout(passwordTimer);
+  if (accessMode !== 'login' || !callsignInput.value.trim()) return;
+  if (passwordRun) return passwordRun;
+  const version = passwordVersion;
+  passwordRun = (async () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      passwordField.value = '••••••••';
+      return;
+    }
+    for (let count = 1; count <= 8; count++) {
+      if (version !== passwordVersion) return;
+      passwordField.value = '•'.repeat(count);
+      if (count < 8) await new Promise(resolve => setTimeout(resolve, 52));
+    }
+  })();
+  return passwordRun;
+}
+
+callsignInput.addEventListener('input', event => {
+  resetPasswordAnimation();
+  if (!event.isComposing) schedulePasswordAnimation();
+});
+callsignInput.addEventListener('compositionend', () => {
+  clearTimeout(passwordTimer);
+  schedulePasswordAnimation();
+});
+callsignInput.addEventListener('blur', () => { animateAccess(); });
 
 profileForm.onsubmit = async event => {
   event.preventDefault();
@@ -757,6 +792,7 @@ enroll.onsubmit = async event => {
   const button = enroll.querySelector('button');
   button.disabled = true;
   byId('backToAccess').disabled = true;
+  animateAccess();
   try {
     let user = auth.currentUser ?? await freshPilotAccount(null);
     let uid = user.uid;

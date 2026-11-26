@@ -7,8 +7,8 @@
 <title>Meridian — Terminal de pilotos</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
 <link rel="stylesheet" href="styles.css?v=directory-design">
-<link rel="stylesheet" href="player.css?v=finance">
-<script type="module" src="js/player.js?v=finance"></script>
+<link rel="stylesheet" href="player.css?v=terminal-motion">
+<script type="module" src="js/player.js?v=terminal-motion"></script>
 </head>
 <body>
 <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
@@ -17,6 +17,7 @@
   <button id="pilotLogout" class="secondary" type="button" hidden>Sair</button>
 </header>
 <main id="access" class="access-panel">
+  <div class="access-login">
   <p class="section-label">Rede Meridian / Credencial de piloto</p>
   <h1 id="accessTitle">Terminal Meridian</h1>
   <p id="accessStatus" role="status">Estabelecendo conexão com o terminal…</p>
@@ -28,10 +29,21 @@
   <form id="enroll" hidden>
     <label id="teamField" hidden>Nome da equipe<input name="team" maxlength="48"></label>
     <label>Codinome<input name="callsign" required maxlength="40" autocomplete="nickname"></label>
-    <label id="passwordAnimation" class="password-animation" hidden>Senha<input id="illustrativePassword" type="text" readonly tabindex="-1" autocomplete="off" aria-describedby="passwordHelp"><small id="passwordHelp">Preenchida automaticamente.</small></label>
+    <label id="passwordAnimation" class="password-animation" hidden>Senha<input id="illustrativePassword" type="text" readonly tabindex="-1" autocomplete="off" aria-describedby="passwordHelp"><small id="passwordHelp">Preenchimento automático do terminal.</small></label>
     <div class="access-actions"><button id="enrollSubmit">Entrar</button><button id="backToAccess" type="button" class="secondary">Voltar</button></div>
   </form>
   <button id="retryAccess" type="button" hidden>Reconectar</button>
+  </div>
+  <aside class="access-feed" aria-hidden="true">
+    <p class="section-label">Enlace Omninet</p>
+    <div class="access-feed-lines">
+      <span>&gt; Inicializando o terminal Meridian…</span>
+      <span>&gt; Buscando nó de retransmissão…</span>
+      <span>&gt; Nó de Autarch localizado.</span>
+      <span>&gt; Sincronizando o registro de pilotos…</span>
+      <span>&gt; Canal pronto. Aguardando identificação.</span>
+    </div>
+  </aside>
   <a class="access-corner-link" href="master-login.html">Acesso do mestre <span aria-hidden="true">↗</span></a>
 </main>
 <div class="terminal" id="playerTerminal" hidden>
