@@ -94,8 +94,9 @@ function countdown(contract) {
   if (!remaining) return 'Inscrições encerradas';
   const hours = Math.floor(remaining / 3600);
   const minutes = Math.floor(remaining / 60) % 60;
-  const seconds = String(remaining % 60).padStart(2, '0');
-  return 'Inscrições encerram em ' + (hours ? hours + 'h ' : '') + String(minutes).padStart(2, '0') + ':' + seconds;
+  const seconds = remaining % 60;
+  const time = [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
+  return 'Inscrições encerram em ' + time;
 }
 
 function clock(contract) {
