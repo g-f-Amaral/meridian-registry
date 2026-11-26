@@ -781,8 +781,8 @@ enroll.onsubmit = async event => {
 };
 
 async function exitPilot() {
-  const buttons = [byId('pilotLogout'), byId('dossierLogout')];
-  for (const button of buttons) button.disabled = true;
+  const button = byId('pilotLogout');
+  button.disabled = true;
   try {
     await deleteDoc(doc(db, 'pilotSessions', auth.currentUser.uid));
     for (const stop of subscriptions) stop();
@@ -790,17 +790,16 @@ async function exitPilot() {
   } catch {
     if (dialog.open) dialog.close();
     byId('terminalStatus').textContent = 'Não foi possível encerrar a sessão. Tente novamente.';
-    for (const button of buttons) button.disabled = false;
+    button.disabled = false;
   }
 }
 
 byId('pilotLogout').onclick = exitPilot;
-byId('dossierLogout').onclick = exitPilot;
 
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=directory-design').then(({ mountMaster }) => {
+  import('./master.js?v=dossier-navigation').then(({ mountMaster }) => {
     mountMaster({
       show: showMaster,
       hide() {

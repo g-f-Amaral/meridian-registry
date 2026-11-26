@@ -400,7 +400,6 @@ export function mountMaster(terminal) {
   publishForm.addEventListener('input', renderPreview);
   publishForm.addEventListener('reset', () => queueMicrotask(renderPreview));
   byId('pilotLogout').onclick = () => signOut(auth).catch(showError);
-  byId('dossierLogout').onclick = byId('pilotLogout').onclick;
 }
 
 function readDraft() {
