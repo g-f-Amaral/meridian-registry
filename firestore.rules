@@ -14,9 +14,23 @@ service cloud.firestore {
     function sessionPath(uid) { return /databases/$(db)/documents/pilotSessions/$(uid); }
     function pilotId() { return get(sessionPath(request.auth.uid)).data.pilotId; }
     function pilot() { return get(/databases/$(db)/documents/pilots/$(pilotId())).data; }
+    function playerLoginAllowed(profile) {
+      let teamId = profile.get('teamId', '');
+      let teamPath = /databases/$(db)/documents/teams/$(teamId);
+      return !profile.get('archived', false) && !profile.get('npc', false)
+        && (teamId == '' || !existsAfter(teamPath) || !getAfter(teamPath).data.get('npc', false));
+    }
+
     function enrolled() {
       return signedIn() && exists(sessionPath(request.auth.uid))
-        && exists(/databases/$(db)/documents/pilots/$(pilotId())) && !pilot().get('archived', false);
+        && exists(/databases/$(db)/documents/pilots/$(pilotId()))
+        && !pilot().get('archived', false) && !pilot().get('npc', false)
+        && !npcTeam(pilot().get('teamId', ''));
+    }
+
+    function npcTeam(teamId) {
+      let path = /databases/$(db)/documents/teams/$(teamId);
+      return teamId != '' && exists(path) && get(path).data.get('npc', false);
     }
     function hasAlias(uid) {
       let key = request.resource.data.callsign.lower();
@@ -39,7 +53,7 @@ service cloud.firestore {
         && request.resource.data.key is string
         && getAfter(aliasPath(request.resource.data.key)).data.pilotId == request.resource.data.pilotId
         && getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data.callsign.lower() == request.resource.data.key
-        && !getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data.get('archived', false);
+        && playerLoginAllowed(getAfter(/databases/$(db)/documents/pilots/$(request.resource.data.pilotId)).data);
     }
     function invitePath(code) { return /databases/$(db)/documents/invites/$(code); }
 
@@ -214,6 +228,7 @@ service cloud.firestore {
       let contract = getAfter(/databases/$(db)/documents/contracts/$(contractId)).data;
       return contract.get('financeWinner', key) == key
         && (contract.get('registrations', {}).keys().hasAny([key])
+          || (pilot().teamId == '' && contract.get('acceptedPilot', '') == pilotId())
           || (pilot().teamId != '' && contract.get('acceptedTeam', '') == pilot().teamId
             && contract.get('acceptedBy', '') != ''));
     }

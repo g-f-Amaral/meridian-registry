@@ -65,7 +65,7 @@ function hasAcceptance(contract) {
   if (Object.hasOwn(contract.registrations ?? {}, registrationKey())) return true;
   return Boolean(contract.acceptedBy && (identity.teamId
     ? contract.acceptedTeam === identity.teamId
-    : !contract.acceptedTeam && contract.acceptedBy === identity.callsign));
+    : !contract.acceptedTeam && (contract.acceptedPilot ? contract.acceptedPilot === identity.id : contract.acceptedBy === identity.callsign)));
 }
 
 function registrationBlocked(contract) {
@@ -912,7 +912,7 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=finance').then(({ mountMaster }) => {
+  import('./master.js?v=master-acceptance').then(({ mountMaster }) => {
     mountMaster({
       show(masterDb) {
         showMaster();

@@ -46,12 +46,37 @@ function renderRegistry() {
     for (const pilot of unattached) group.list.append(pilotRow(pilot, false));
     roster.append(group.row);
   }
-  selectOptions(byId('npcParticipant'), [
-    ['', 'Selecione'],
-    ...teams.filter(team => team.npc).map(team => ['team:' + team.id, team.name]),
-    ...pilots.filter(pilot => pilot.npc && !pilot.teamId).map(pilot => ['pilot:' + pilot.id, pilot.callsign])
-  ]);
+  renderAssignmentOptions();
 }
+
+function assignmentAvailable(contract, target, solo, id) {
+  if (!contract || !target || target.archived || (solo && target.teamId)) return false;
+  const registrations = contract.registrations ?? {};
+  const audience = contract.audience ?? 'teams';
+  const key = (solo ? 'pilot:' : 'team:') + id;
+  if (contract.acceptedBy || contract.financeWinner || contract.closesAt?.toMillis() <= Date.now()) return false;
+  if (Object.hasOwn(registrations, key) || (audience !== 'both' && audience !== (solo ? 'solo' : 'teams'))) return false;
+  if (contract.assignedTeam && (solo || contract.assignedTeam !== id)) return false;
+  if (contract.type === 'Compulsório' && (solo || contract.assignedTeam !== id)) return false;
+  const count = Object.keys(registrations).length;
+  return contract.open ? !contract.capacity || count < contract.capacity : count === 0;
+}
+
+function renderAssignmentOptions() {
+  const contract = contracts.find(record => record.id === byId('npcContract').value);
+  const options = [
+    ...teams.filter(team => assignmentAvailable(contract, team, false, team.id))
+      .map(team => ['team:' + team.id, 'Equipe · ' + team.name]),
+    ...pilots.filter(pilot => assignmentAvailable(contract, pilot, true, pilot.id))
+      .map(pilot => ['pilot:' + pilot.id, 'Independente · ' + pilot.callsign])
+  ];
+  const select = byId('npcParticipant');
+  selectOptions(select, [['', contract ? (options.length ? 'Selecione' : 'Nenhum participante elegível') : 'Escolha um contrato'], ...options]);
+  select.disabled = !options.length;
+  byId('assign').querySelector('button').disabled = !options.length;
+}
+
+byId('npcContract').onchange = renderAssignmentOptions;
 
 function npcControl(path, record, inherited) {
   const label = document.createElement('label');
@@ -291,43 +316,46 @@ function callsignKey(name) {
   return name && !name.includes('/') && !/^(__.*__|\.{1,2})$/.test(name) ? name.toLowerCase() : '';
 }
 
-byId('indexPilots').onclick = async event => {
-  const button = event.currentTarget;
-  const output = byId('indexStatus');
+let indexVersion = '';
+let indexQueue = Promise.resolve();
+
+function synchronizePilotLogins() {
   const groups = new Map();
   for (const pilot of pilots) {
     const key = callsignKey(pilot.callsign?.trim());
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(pilot);
   }
-  const conflicts = [];
-  let added = 0;
-  button.disabled = true;
-  try {
-    for (const [key, profiles] of groups) {
-      if (!key || profiles.length !== 1) {
-        conflicts.push(...profiles.map(profile => profile.callsign));
+  const available = pilots.filter(pilot => !pilot.npc && !teams.some(team => team.id === pilot.teamId && team.npc));
+  const version = JSON.stringify([...available.map(pilot => [pilot.id, pilot.callsign]), ...[...groups].map(([key, records]) => [key, records.length])]);
+  if (version === indexVersion) return;
+  indexVersion = version;
+  indexQueue = indexQueue.then(async () => {
+    if (indexVersion !== version || !auth.currentUser) return;
+    const conflicts = [];
+    for (const profile of available) {
+      const key = callsignKey(profile.callsign?.trim());
+      if (!key || groups.get(key)?.length !== 1) {
+        conflicts.push(profile.callsign);
         continue;
       }
-      const [profile] = profiles;
       const ref = doc(db, 'pilotAliases', key);
-      const result = await runTransaction(db, async tx => {
+      const conflict = await runTransaction(db, async tx => {
         const alias = await tx.get(ref);
-        if (alias.exists()) return alias.data().pilotId === profile.id ? 'existing' : 'conflict';
+        if (alias.exists()) return alias.data().pilotId !== profile.id;
         tx.set(ref, {pilotId: profile.id});
-        return 'added';
+        return false;
       });
-      if (result === 'added') added++;
-      if (result === 'conflict') conflicts.push(profile.callsign);
+      if (conflict) conflicts.push(profile.callsign);
     }
-    output.textContent = added + ' codinome(s) habilitado(s).' +
-      (conflicts.length ? ' Revise estes registros no Firestore: ' + conflicts.join(', ') + '.' : '');
-  } catch {
-    output.textContent = 'A atualização foi interrompida após ' + added + ' cadastro(s). Você pode executá-la novamente.';
-  } finally {
-    button.disabled = false;
-  }
-};
+    if (indexVersion === version) byId('indexStatus').textContent = conflicts.length
+      ? 'Codinomes com conflito de cadastro · ' + conflicts.join(', ') : '';
+  }).catch(() => {
+    if (indexVersion !== version) return;
+    indexVersion = '';
+    byId('indexStatus').textContent = 'Não foi possível sincronizar os logins. Reabra o painel para tentar novamente.';
+  });
+}
 
 function showError(error) {
   if (error.message === 'duplicate-callsign') {
@@ -348,6 +376,7 @@ export function mountMaster(terminal) {
     for (const stop of subscriptions) stop();
     subscriptions = [];
     terminal.hide();
+    indexVersion = '';
     if (!user) {
       location.replace('master-login.html');
       return;
@@ -362,14 +391,22 @@ export function mountMaster(terminal) {
       status.textContent = '';
       terminal.show(db);
       renderPreview();
+      let teamsLoaded = false;
+      let pilotsLoaded = false;
+      const updateRegistry = () => {
+        renderRegistry();
+        terminal.teams(teams, pilots);
+        if (teamsLoaded && pilotsLoaded) synchronizePilotLogins();
+      };
       subscriptions = [
-        watch('teams', records => { teams = records.filter(team => !team.archived); renderRegistry(); terminal.teams(teams, pilots); }),
-        watch('pilots', records => { pilots = records.filter(pilot => !pilot.archived); renderRegistry(); terminal.teams(teams, pilots); }),
+        watch('teams', records => { teams = records.filter(team => !team.archived); teamsLoaded = true; updateRegistry(); }),
+        watch('pilots', records => { pilots = records.filter(pilot => !pilot.archived); pilotsLoaded = true; updateRegistry(); }),
         watch('contracts', records => {
           contracts = records;
           terminal.contracts(records);
           renderEditableRecords(byId('masterContractsList'), 'contracts', records, editContract);
           selectOptions(byId('npcContract'), [['', 'Selecione'], ...contracts.map(contract => [contract.id, contract.title])]);
+          renderAssignmentOptions();
         }),
         watch('dispatches', records => {
           terminal.dispatches(records);
@@ -492,40 +529,35 @@ byId('npc').onsubmit = async event => {
 byId('assign').onsubmit = async event => {
   event.preventDefault();
   const {contractId, participant} = Object.fromEntries(new FormData(event.currentTarget));
+  if (!contractId || !/^(pilot|team):.+$/.test(participant ?? '')) return;
   const solo = participant.startsWith('pilot:');
   const id = participant.slice(participant.indexOf(':') + 1);
+  const button = event.currentTarget.querySelector('button');
+  button.disabled = true;
   try {
     await runTransaction(db, async tx => {
       const ref = doc(db, 'contracts', contractId);
-      const snapshot = await tx.get(ref);
-      const npc = await tx.get(doc(db, solo ? 'pilots' : 'teams', id));
-      const contract = snapshot.data();
-      const target = npc.data();
-      const registrations = contract?.registrations ?? {};
-      const audience = contract?.audience ?? 'teams';
-      if (!contract || target?.archived || !target?.npc || (solo && target.teamId) || contract.acceptedBy
-        || contract.closesAt?.toMillis() <= Date.now()
-        || Object.hasOwn(registrations, participant)
-        || (audience !== 'both' && audience !== (solo ? 'solo' : 'teams'))
-        || (contract.assignedTeam && (solo || contract.assignedTeam !== id))
-        || (contract.type === 'Compulsório' && (solo || contract.assignedTeam !== id))
-        || (!contract.open && Object.keys(registrations).length)
-        || (contract.open && contract.capacity > 0 && Object.keys(registrations).length >= contract.capacity)) {
-        throw new Error('unavailable');
-      }
+      const contract = (await tx.get(ref)).data();
+      const target = (await tx.get(doc(db, solo ? 'pilots' : 'teams', id))).data();
+      if (!assignmentAvailable(contract, target, solo, id)) throw new Error('unavailable');
+      const name = solo ? target.callsign : target.name;
       if (!Object.hasOwn(contract, 'open')) {
-        tx.update(ref, {acceptedBy: target.name, acceptedTeam: id, acceptedAt: serverTimestamp(), assignedBy: auth.currentUser.uid});
+        tx.update(ref, {
+          acceptedBy: name, acceptedTeam: solo ? '' : id, ...(solo ? {acceptedPilot: id} : {}),
+          acceptedAt: serverTimestamp(), assignedBy: auth.currentUser.uid
+        });
         return;
       }
-      tx.update(ref, {registrations: {...registrations, [participant]: {
-        name: solo ? target.callsign : target.name,
-        callsign: solo ? target.callsign : '',
-        at: serverTimestamp(),
-        assignedBy: auth.currentUser.uid
+      tx.update(ref, {registrations: {...contract.registrations, [participant]: {
+        name, callsign: solo ? name : '', at: serverTimestamp(), assignedBy: auth.currentUser.uid
       }}});
     });
     status.textContent = 'Aceite registrado.';
-  } catch (error) { showError(error); }
+  } catch (error) {
+    showError(error);
+  } finally {
+    renderAssignmentOptions();
+  }
 };
 
 byId('publishDispatch').onsubmit = async event => {
