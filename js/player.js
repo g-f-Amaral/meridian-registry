@@ -683,14 +683,10 @@ function animateAccess() {
   if (passwordRun) return passwordRun;
   const version = passwordVersion;
   passwordRun = (async () => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      passwordField.value = '••••••••';
-      return;
-    }
     for (let count = 1; count <= 8; count++) {
       if (version !== passwordVersion) return;
       passwordField.value = '•'.repeat(count);
-      if (count < 8) await new Promise(resolve => setTimeout(resolve, 52));
+      if (count < 8) await new Promise(resolve => setTimeout(resolve, 110));
     }
   })();
   return passwordRun;
