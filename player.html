@@ -63,7 +63,7 @@
   <main>
     <section id="missions">
       <div class="board-heading">
-        <div><p class="section-label">Mural de operações</p><h1>Seu próximo<br>ponto de impacto.</h1></div>
+        <div><p class="section-label">Mural de operações</p><h1 id="missionsHeadline">Seu próximo<br>ponto de impacto.</h1></div>
         <div class="board-count"><strong id="openCount">00</strong><span id="openLabel">Contratos disponíveis</span></div>
       </div>
       <nav class="contract-tabs" aria-label="Filtrar contratos">
@@ -260,5 +260,17 @@
   </form>
 </dialog>
 </template>
+<script>
+  (() => {
+    const headlines = [
+      ['Seu próximo', 'ponto de impacto.'],
+      ['Toda missão começa', 'com um sinal.'],
+      ['O próximo contrato', 'espera por você.'],
+      ['A fronteira', 'chama por pilotos.']
+    ];
+    const [first, second] = headlines[Math.floor(Math.random() * headlines.length)];
+    document.getElementById('missionsHeadline').replaceChildren(first, document.createElement('br'), second);
+  })();
+</script>
 </body>
 </html>
