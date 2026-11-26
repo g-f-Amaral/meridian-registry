@@ -26,6 +26,7 @@ let activeContract;
 let withdrawing = false;
 let contractTab = 'available';
 const expandedTeams = new Set();
+let directoryRecords = {teams: [], pilots: []};
 let contracts = new Map();
 let subscriptions = [];
 
@@ -385,6 +386,101 @@ function renderDispatches(items, target = byId('bulletins')) {
   if (!items.length) target.textContent = 'Nenhuma transmissão no canal da Omninet.';
 }
 
+
+function formatDirectoryCount(count) {
+  return String(count).padStart(2, '0');
+}
+
+function directoryGroups(teams, pilots) {
+  const knownTeams = new Set(teams.map(team => team.id));
+  const membersByTeam = new Map();
+  const independents = [];
+  const unassigned = [];
+  for (const pilot of pilots) {
+    if (!pilot.teamId) independents.push(pilot);
+    else if (!knownTeams.has(pilot.teamId)) unassigned.push(pilot);
+    else {
+      if (!membersByTeam.has(pilot.teamId)) membersByTeam.set(pilot.teamId, []);
+      membersByTeam.get(pilot.teamId).push(pilot);
+    }
+  }
+  const groups = [...teams].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(team => {
+    const members = membersByTeam.get(team.id) ?? [];
+    const kind = team.npc ? 'Equipe NPC' : members.some(pilot => pilot.npc) ? 'Equipe mista' : 'Equipe de jogadores';
+    return {key: 'team:' + team.id, name: team.name, kind, members, npc: Boolean(team.npc)};
+  });
+  if (independents.length) groups.push({key: 'independent', name: 'Pilotos independentes', kind: 'Registro independente', members: independents});
+  if (unassigned.length) groups.push({key: 'unassigned', name: 'Pilotos sem equipe ativa', kind: 'Registro sem vínculo ativo', members: unassigned});
+  return groups;
+}
+
+function normalizeDirectorySearch(value) {
+  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function directoryTable(group) {
+  const wrap = element('div', '', 'directory-table-wrap');
+  const table = element('table', '', 'directory-table');
+  table.setAttribute('aria-label', 'Integrantes de ' + group.name);
+  const head = element('thead');
+  const headers = element('tr');
+  for (const label of ['Identificação', 'Licença', 'Mecha', 'Vínculo']) {
+    const th = element('th', label);
+    th.scope = 'col';
+    headers.append(th);
+  }
+  head.append(headers);
+  const body = element('tbody');
+  for (const pilot of [...group.members].sort((a, b) => a.callsign.localeCompare(b.callsign, 'pt-BR'))) {
+    const row = element('tr');
+    const name = element('th');
+    name.scope = 'row';
+    name.append(element('strong', pilot.callsign), element('small', pilot.realName || 'Nome não informado'));
+    const license = element('td', Number.isInteger(pilot.licenseLevel) ? 'LL ' + pilot.licenseLevel : '—');
+    const mech = element('td', pilot.mechName || 'Não informado');
+    const role = element('td');
+    const npc = group.npc || pilot.npc;
+    role.append(element('span', npc ? 'NPC' : 'Jogador', 'directory-role ' + (npc ? 'directory-role-npc' : 'directory-role-player')));
+    row.append(name, license, mech, role);
+    body.append(row);
+  }
+  table.append(head, body);
+  wrap.append(table);
+  return wrap;
+}
+
+function renderMasterDirectory() {
+  const {teams, pilots} = directoryRecords;
+  byId('directoryTeamCount').textContent = formatDirectoryCount(teams.length);
+  byId('directoryPilotCount').textContent = formatDirectoryCount(pilots.length);
+  byId('directoryIndependentCount').textContent = formatDirectoryCount(pilots.filter(pilot => !pilot.teamId).length);
+  byId('directoryNpcCount').textContent = formatDirectoryCount(teams.filter(team => team.npc).length);
+  const query = normalizeDirectorySearch(byId('directorySearch').value);
+  const groups = directoryGroups(teams, pilots).filter(group => !query
+    || normalizeDirectorySearch(group.name + ' ' + group.kind).includes(query)
+    || group.members.some(pilot => normalizeDirectorySearch([pilot.callsign, pilot.realName, pilot.mechName].join(' ')).includes(query)));
+  byId('directoryList').replaceChildren(...groups.map(group => {
+    const item = element('li', '', 'directory-card');
+    const details = element('details', '', 'directory-disclosure');
+    details.open = Boolean(query) || expandedTeams.has(group.key);
+    if (!query) details.ontoggle = () => details.open ? expandedTeams.add(group.key) : expandedTeams.delete(group.key);
+    const summary = element('summary', '', 'directory-card-summary');
+    const identityBlock = element('span', '', 'directory-card-identity');
+    identityBlock.append(element('span', group.kind, 'directory-card-kind'), element('span', group.name, 'directory-card-title'));
+    const total = element('span', '', 'directory-card-total');
+    total.append(element('strong', formatDirectoryCount(group.members.length)), element('small', group.members.length === 1 ? 'Piloto' : 'Pilotos'));
+    const arrow = element('span', '↗', 'directory-card-arrow');
+    arrow.setAttribute('aria-hidden', 'true');
+    summary.append(identityBlock, total, arrow);
+    details.append(summary, group.members.length ? directoryTable(group) : element('p', 'Nenhum integrante registrado nesta equipe.', 'directory-empty'));
+    item.append(details);
+    return item;
+  }));
+  byId('directoryStatus').textContent = groups.length ? '' : (query ? 'Nenhum registro corresponde à busca.' : 'Nenhuma equipe ou piloto registrado no terminal.');
+}
+
+byId('directorySearch').addEventListener('input', renderMasterDirectory);
+
 function showMaster() {
   identity = {callsign: 'Amaral', npc: true};
   byId('access').hidden = true;
@@ -398,6 +494,11 @@ function showMaster() {
   byId('teamLabel').textContent = 'Manifesto de companhias';
   document.querySelector('[data-panel="team"]').textContent = 'Equipes';
   byId('pilotProfile').hidden = true;
+  byId('rosterHeading').hidden = true;
+  byId('roster').hidden = true;
+  byId('directoryHeadline').hidden = false;
+  byId('directoryIntro').hidden = false;
+  byId('masterDirectory').hidden = false;
 }
 
 async function openTerminal(profile) {
@@ -699,7 +800,7 @@ byId('dossierLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=contract-tabs').then(({ mountMaster }) => {
+  import('./master.js?v=directory-design').then(({ mountMaster }) => {
     mountMaster({
       show: showMaster,
       hide() {
@@ -718,29 +819,8 @@ if (masterMode) {
         renderDispatches(records);
       },
       teams(records, pilots) {
-        byId('roster').replaceChildren(...records.map(team => {
-          const row = element('li', '', 'team-directory-row');
-          const group = element('details');
-          group.open = expandedTeams.has(team.id);
-          group.ontoggle = () => group.open ? expandedTeams.add(team.id) : expandedTeams.delete(team.id);
-          const members = pilots.filter(pilot => pilot.teamId === team.id);
-          group.append(element('summary', team.name + ' · ' + members.length));
-          const list = element('ul');
-          for (const pilot of members) {
-            const entry = element('li');
-            const data = [
-              pilot.realName || 'Nome não informado',
-              Number.isInteger(pilot.licenseLevel) ? 'LL ' + pilot.licenseLevel : 'Licença não informada',
-              pilot.mechName || 'Mecha não informado',
-              team.npc || pilot.npc ? 'NPC' : 'Jogador'
-            ];
-            entry.append(element('strong', pilot.callsign), element('small', data.join(' · ')));
-            list.append(entry);
-          }
-          group.append(members.length ? list : element('p', 'Nenhum integrante cadastrado.'));
-          row.append(group);
-          return row;
-        }));
+        directoryRecords = {teams: records, pilots};
+        renderMasterDirectory();
       },
       preview(contract) { byId('masterPreview').replaceChildren(buildDossier(contract, true)); }
     });

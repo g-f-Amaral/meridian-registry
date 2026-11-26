@@ -30,8 +30,8 @@ button {
 button:hover { filter: brightness(1.12); }
 button.secondary { color: var(--text); background: var(--selected); border-color: var(--line); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.bar { display: flex; align-items: center; gap: 1rem; padding: .8rem clamp(1rem, 3vw, 2rem); border-bottom: 1px solid var(--line); }
-.bar svg { width: 2.3rem; height: auto; flex-shrink: 0; }
+.bar { display: flex; align-items: center; gap: 1rem; min-height: 4rem; padding: .8rem clamp(1rem, 3vw, 2rem); border-bottom: 1px solid var(--line); }
+.bar svg, .bar .brand-mark { width: 2.3rem; height: auto; flex-shrink: 0; display: block; }
 .brand { font: 700 1.8rem/.95 var(--display); }
 .sub { font-size: .75rem; color: var(--muted); }
 .network-label, .terminal-mode, .section-label, dt { font: 500 .75rem/1.45 var(--mono); text-transform: uppercase; }

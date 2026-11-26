@@ -5,12 +5,13 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meridian — Terminal de pilotos</title>
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="player.css?v=pilot-access">
-<script type="module" src="js/player.js?v=pilot-access"></script>
+<link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
+<link rel="stylesheet" href="styles.css?v=directory-design">
+<link rel="stylesheet" href="player.css?v=directory-design">
+<script type="module" src="js/player.js?v=directory-design"></script>
 </head>
 <body>
-<header class="bar"><svg width="52" height="44" viewBox="0 0 112 96" aria-hidden="true"><g fill="#eef0e8"><path d="M56 2 81 29 56 56 31 29Z"/><path d="M27 34 52 61 27 88 2 61Z"/><path d="M85 34 110 61 85 88 60 61Z"/></g><path fill="#ff7448" d="M56 65 77 90H35Z"/></svg>
+<header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
   <div class="brand">MERIDIAN</div>
   <span class="terminal-mode">Omninet conectada</span>
   <button id="pilotLogout" class="secondary" type="button" hidden>Sair</button>
@@ -59,15 +60,36 @@
       <div id="contracts"></div>
     </section>
     <section id="team" hidden>
-      <p id="teamLabel" class="section-label">Manifesto da companhia</p><h1 id="rosterTitle"></h1>
+      <div class="team-page-heading">
+        <div>
+          <p id="teamLabel" class="section-label">Manifesto da companhia</p>
+          <h1 id="rosterTitle"></h1>
+          <p id="directoryIntro" class="team-page-intro" hidden>Consulte as companhias registradas e o manifesto de seus pilotos.</p>
+        </div>
+        <div id="directoryHeadline" class="board-count" hidden><strong id="directoryTeamCount">00</strong><span>Equipes registradas</span></div>
+      </div>
       <div class="team-invite" id="teamInvite" hidden>
       <h2>Reúna seus pilotos</h2>
       <button id="makeInvite" type="button" hidden>Convidar pessoas</button>
       <label id="inviteLinkLabel" hidden>Link de convite<input id="inviteLink" readonly></label>
       <p id="inviteStatus" role="status"></p>
       </div>
-      <h2 class="section-label roster-heading">Pilotos registrados</h2>
+      <h2 id="rosterHeading" class="section-label roster-heading">Pilotos registrados</h2>
       <ul id="roster"></ul>
+      <section id="masterDirectory" aria-label="Diretório de equipes e pilotos" hidden>
+        <div class="directory-stats" aria-label="Resumo do registro">
+          <div><span>Pilotos cadastrados</span><strong id="directoryPilotCount">00</strong></div>
+          <div><span>Independentes</span><strong id="directoryIndependentCount">00</strong></div>
+          <div><span>Equipes NPC</span><strong id="directoryNpcCount">00</strong></div>
+        </div>
+        <div class="directory-toolbar">
+          <div><p class="section-label">01 / Manifesto de companhias</p><h2>Registro de equipes</h2></div>
+          <label class="directory-search">Buscar no registro<input id="directorySearch" type="search" placeholder="Equipe, codinome ou piloto…" autocomplete="off"></label>
+        </div>
+        <p class="directory-hint">Selecione uma equipe para consultar os seus integrantes.</p>
+        <ul id="directoryList" class="directory-list"></ul>
+        <p id="directoryStatus" class="directory-status" role="status"></p>
+      </section>
       <form id="pilotProfile" class="pilot-profile">
         <h2>Minha ficha</h2>
         <div class="profile-fields">
@@ -105,8 +127,11 @@
   </div>
 </dialog>
 <template id="masterTemplate">
-  <p class="section-label">Meridian / Administração</p>
-  <h1>Área do mestre</h1>
+  <div class="master-page-heading">
+    <p class="section-label">Meridian / Administração</p>
+    <h1>Área do mestre</h1>
+    <p>Controle de operações, registros e comunicações do terminal.</p>
+  </div>
   <p id="status" role="status"></p>
 
   <nav class="master-nav" aria-label="Seções da área do mestre">

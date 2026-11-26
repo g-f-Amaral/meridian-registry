@@ -4,14 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Meridian — Acesso do mestre</title>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="player.css?v=pilot-access">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
+  <link rel="stylesheet" href="styles.css?v=directory-design">
+  <link rel="stylesheet" href="player.css?v=directory-design">
   <script type="module" src="js/master-login.js?v=amaral-account"></script>
 </head>
 <body>
-  <header class="bar"><div class="brand">MERIDIAN</div><span class="terminal-mode">Acesso do mestre</span></header>
+  <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt=""><div class="brand">MERIDIAN</div><span class="terminal-mode">Acesso do mestre</span></header>
   <main class="access-panel">
+    <p class="section-label">Rede Meridian / Administração</p>
     <h1>Acesso do mestre</h1>
+    <p class="team-page-intro">Identificação reservada ao controle de operações.</p>
     <form id="masterLogin" class="pilot-profile">
       <label>Usuário<input name="username" value="Amaral" autocomplete="username" required></label>
       <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
