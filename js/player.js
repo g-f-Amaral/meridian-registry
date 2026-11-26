@@ -91,18 +91,26 @@ function canAccept(contract) {
 
 function countdown(contract) {
   const remaining = Math.max(0, Math.ceil((contract.closesAt.toMillis() - Date.now()) / 1000));
-  if (!remaining) return 'Inscrições encerradas';
   const hours = Math.floor(remaining / 3600);
   const minutes = Math.floor(remaining / 60) % 60;
   const seconds = remaining % 60;
   const time = [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
-  return 'Inscrições encerram em ' + time;
+  return {time, expired: remaining === 0};
 }
 
-function clock(contract) {
-  const node = element('p', countdown(contract), 'section-label');
-  node.dataset.clock = contract.id;
-  return node;
+function updateClock(container, contract) {
+  const {time, expired} = countdown(contract);
+  container.classList.toggle('contract-clock-expired', expired);
+  container.querySelector('.contract-clock-label').textContent = expired ? 'Inscrições encerradas' : 'Inscrições encerram em';
+  container.querySelector('.contract-clock-value').textContent = time;
+}
+
+function clock(contract, preview = false) {
+  const container = element('div', '', 'contract-clock');
+  container.append(element('span', '', 'contract-clock-label'), element('strong', '', 'contract-clock-value'));
+  if (!preview) container.dataset.clock = contract.id;
+  updateClock(container, contract);
+  return container;
 }
 
 function status(contract) {
@@ -166,7 +174,7 @@ function renderContracts() {
       dialog.showModal();
     };
     side.append(details([['Recompensa', contract.reward], ['Local', contract.location], ['Prazo', contract.deadline]]), button);
-    if (contract.closesAt && (contract.open || contract === featured)) side.prepend(clock(contract));
+    if (contract.closesAt) side.prepend(clock(contract));
     card.append(intro, side);
     return card;
   }));
@@ -278,16 +286,16 @@ function buildDossier(contract, preview) {
   sidebar.append(details([
     ['Remuneração total', contract.reward, 'contract-reward'], ['Contratante', contract.issuer, 'dossier-issuer'],
     ['Critério', {cooperative: 'Cooperativo · por entrega', competitive: 'Competitivo · primeiro a cumprir'}[contract.rewardMode]],
-    ['Ameaça', contract.threat, 'contract-threat'], ['Efetivo sugerido', contract.crew],
+    ['Risco', contract.threat, 'contract-threat'], ['Efetivo sugerido', contract.crew],
     ['Janela de partida', contract.deadline], ['Origem da obrigação', contract.authority]
   ]));
   addIssuerLogo(sidebar.querySelector('.dossier-issuer dd'), contract.logo);
-  if (contract.closesAt) sidebar.append(preview ? element('p', countdown(contract), 'section-label') : clock(contract));
+  if (contract.closesAt) sidebar.append(clock(contract, preview));
   const registrations = Object.values(contract.registrations ?? {});
   if (contract.open || registrations.length) {
     const list = element('ul');
     for (const entry of registrations) list.append(element('li', entry.name));
-    sidebar.append(element('h3', 'Quem aceitou', 'section-label'));
+    sidebar.append(element('h3', 'Quem aceitou', 'contract-accepted-heading'));
     sidebar.append(registrations.length ? list : element('p', 'Nenhuma inscrição registrada.'));
   }
   if (!preview && !masterMode && hasAcceptance(contract)) {
@@ -1009,6 +1017,6 @@ setInterval(() => {
   }
   for (const node of document.querySelectorAll('[data-clock]')) {
     const contract = contracts.get(node.dataset.clock);
-    if (contract?.closesAt) node.textContent = countdown(contract);
+    if (contract?.closesAt) updateClock(node, contract);
   }
 }, 1000);

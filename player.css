@@ -249,3 +249,11 @@ body:has(> .access-panel:not([hidden])) > .bar { flex-shrink: 0; }
   .master-preview { position: sticky; top: 5rem; }
   #masterPreview { max-height: calc(100dvh - 10rem); overflow-y: auto; }
 }
+
+.contract-clock { display: grid; gap: .35rem; min-width: 0; padding: .85rem 1rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--bg); }
+.contract-clock-label, .contract-accepted-heading { color: var(--muted); font: 500 .75rem/1.4 var(--mono); text-transform: uppercase; }
+.contract-clock-value { color: var(--accent); font: 600 clamp(1.25rem, 2.3vw, 2rem)/1.15 var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.contract-overview .contract-clock { margin: 1.25rem 0; }
+.contract-overview .contract-accepted-heading { margin: 1.25rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.contract-clock-expired { border-left-color: var(--line); }
+.contract-clock-expired .contract-clock-value { color: var(--muted); }

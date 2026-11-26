@@ -171,7 +171,7 @@ body:has(#contractDialog[open]) { overflow: hidden; }
 .contract-terms p { margin-bottom: 0; }
 .contract-overview dl { gap: 1.25rem; }
 .contract-overview .contract-reward dd { font-size: clamp(2rem, 4vw, 3.6rem); margin-top: .55rem; }
-.contract-threat dd { color: var(--accent); }
+.contract-threat dd { color: var(--text); }
 .dossier-action:not(:has(button:not([hidden]))) { display: none; }
 .dossier-action button { width: 100%; margin-top: 1.6rem; text-align: left; }
 .dossier-action button::after { content: "↗"; float: right; }

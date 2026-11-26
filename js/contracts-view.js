@@ -97,7 +97,7 @@ function populateHeader(item, contract) {
 function populateDetails(list, contract, full = false) {
   const details = [['Recompensa', contract.reward], ['Local', contract.location], ['Prazo', contract.deadline]];
   if (full) {
-    details.splice(1, 1, ['Contratante', contract.issuer], ['Ameaça', contract.threat], ['Efetivo sugerido', contract.crew]);
+    details.splice(1, 1, ['Contratante', contract.issuer], ['Risco', contract.threat], ['Efetivo sugerido', contract.crew]);
     details[details.length - 1][0] = 'Janela de partida';
   }
   if (full && contract.type === 'Compulsório') details.push(['Designação', contract.authority]);
@@ -105,7 +105,7 @@ function populateDetails(list, contract, full = false) {
     if (!value) continue;
     const cell = document.createElement('div');
     if (label === 'Recompensa') cell.className = 'contract-reward';
-    if (label === 'Ameaça') cell.className = 'contract-threat';
+    if (label === 'Risco') cell.className = 'contract-threat';
     const term = document.createElement('dt');
     const detail = document.createElement('dd');
     term.textContent = label;
