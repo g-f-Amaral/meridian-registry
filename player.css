@@ -213,10 +213,10 @@
 .access-feed > p { margin: 0 0 1rem; }
 .access-feed-lines { display: grid; gap: .6rem; color: var(--muted); font: 400 .78rem/1.5 var(--mono); overflow-wrap: anywhere; }
 .access-feed-lines span:last-child { color: var(--success); }
-#contractDialog[open] { animation: dossier-reveal 300ms cubic-bezier(.18,.8,.26,1) both; }
+#contractDialog[open] { animation: dossier-reveal 380ms cubic-bezier(.18,.8,.26,1) both; }
 #contractDialog[open]::backdrop { animation: dossier-backdrop 220ms ease-out both; }
 @keyframes dossier-reveal {
-  from { opacity: 0; transform: translateY(1rem) scale(.955); }
+  from { opacity: 0; transform: translateY(1.25rem) scale(.93); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes dossier-backdrop { from { opacity: 0; } to { opacity: 1; } }
@@ -225,5 +225,6 @@
   .access-feed { min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #contractDialog[open], #contractDialog[open]::backdrop { animation: none; }
+  #contractDialog[open] { animation: dossier-backdrop 340ms ease-out both; }
+  #contractDialog[open]::backdrop { animation-duration: 260ms; }
 }
