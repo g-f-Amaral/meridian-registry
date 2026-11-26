@@ -5,7 +5,7 @@ import {
   deleteDoc, serverTimestamp, updateDoc, where, writeBatch
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
-import { mountFinance } from './finance.js?v=release-archived-slot';
+import { mountFinance } from './finance.js?v=master-workspace';
 
 const byId = id => document.getElementById(id);
 const accessStatus = byId('accessStatus');
@@ -912,7 +912,7 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=master-acceptance').then(({ mountMaster }) => {
+  import('./master.js?v=master-workspace').then(({ mountMaster }) => {
     mountMaster({
       show(masterDb) {
         showMaster();

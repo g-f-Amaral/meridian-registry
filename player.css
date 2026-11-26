@@ -228,3 +228,24 @@
   #contractDialog[open] { animation: dossier-backdrop 340ms ease-out both; }
   #contractDialog[open]::backdrop { animation-duration: 260ms; }
 }
+
+/* Login ocupa a altura disponível e cresce conforme o conteúdo. */
+body:has(> .access-panel:not([hidden])) { display: flex; flex-direction: column; min-height: 100dvh; }
+body:has(> .access-panel:not([hidden])) > .access-panel { margin-block: auto; }
+body:has(> .access-panel:not([hidden])) > .bar { flex-shrink: 0; }
+
+.publish-tabs, .publish-actions, .record-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.publish-tabs { margin: 1rem 0 1.25rem; }
+.publish-tabs button { flex: 1 1 8rem; }
+.publish-tabs button[aria-current="step"] { border-color: var(--accent); color: var(--accent); }
+.publish-actions { border-top: 1px solid var(--line); padding-top: .9rem; }
+.master-editor #publish { min-width: 0; }
+.master-editor fieldset label { min-width: 0; }
+.published-contracts { margin-top: 1.5rem; }
+#masterContractsList input[type="search"], .finance-panel input[type="search"] { max-width: 34rem; padding: .7rem; }
+.record-pagination { justify-content: flex-end; margin-top: .75rem; color: var(--muted); font-size: .85rem; }
+.finance-release-label input { width: auto; display: inline-block; }
+@media (min-width: 1101px) and (min-height: 650px) {
+  .master-preview { position: sticky; top: 5rem; }
+  #masterPreview { max-height: calc(100dvh - 10rem); overflow-y: auto; }
+}

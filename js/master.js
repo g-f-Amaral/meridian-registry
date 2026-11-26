@@ -3,6 +3,8 @@ import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/fi
 import { addDoc, collection, deleteDoc, doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, Timestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
+import { pagedRecords } from './record-list.js?v=1';
+
 const app = initializeApp(firebaseConfig, 'meridian-master');
 const db = getFirestore(app);
 const auth = getAuth(app);
@@ -10,6 +12,37 @@ const byId = id => document.getElementById(id);
 const status = byId('status');
 let subscriptions = [];
 const publishForm = byId('publish');
+const publishSteps = [...publishForm.querySelectorAll('[data-publish-section]')];
+const publishTabs = [...publishForm.querySelectorAll('[data-publish-step]')];
+let publishStep = 0;
+
+function showPublishStep(step) {
+  publishStep = step;
+  publishSteps.forEach((section, index) => { section.hidden = index !== step; });
+  for (const [index, tab] of publishTabs.entries()) {
+    if (index === step) tab.setAttribute('aria-current', 'step');
+    else tab.removeAttribute('aria-current');
+  }
+  byId('publishBack').hidden = step === 0;
+  byId('publishNext').hidden = step === publishSteps.length - 1;
+  byId('publishButton').hidden = step !== publishSteps.length - 1;
+}
+
+function revealInvalidField(controls) {
+  const invalid = [...controls].find(control => control.willValidate && !control.validity.valid);
+  if (!invalid) return false;
+  showPublishStep(publishSteps.indexOf(invalid.closest('[data-publish-section]')));
+  invalid.reportValidity();
+  return true;
+}
+
+for (const [index, tab] of publishTabs.entries()) tab.onclick = () => showPublishStep(index);
+byId('publishBack').onclick = () => { showPublishStep(publishStep - 1); publishTabs[publishStep].focus(); };
+byId('publishNext').onclick = () => {
+  if (revealInvalidField(publishSteps[publishStep].elements)) return;
+  showPublishStep(publishStep + 1);
+  publishTabs[publishStep].focus();
+};
 const publishStatus = byId('publishStatus');
 let teams = [];
 let pilots = [];
@@ -163,6 +196,19 @@ function newButton(label, action) {
   return button;
 }
 
+const publishedContracts = pagedRecords(byId('masterContractsList'), {
+  label: 'Buscar contratos por título, contratante ou modalidade',
+  listClass: 'master-records',
+  searchText: record => [record.title, record.issuer, record.type].filter(Boolean).join(' '),
+  renderRow(record) {
+    const row = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = record.title;
+    row.append(title, recordActions('contracts', record, () => editContract(record)));
+    return row;
+  }
+});
+
 function renderEditableRecords(container, path, records, onEdit) {
   container.replaceChildren(...records.map(record => {
     const row = document.createElement('li');
@@ -195,11 +241,13 @@ function editContract(record) {
   byId('cancelContractEdit').hidden = false;
   publishStatus.textContent = '';
   publishForm.dispatchEvent(new Event('input'));
+  showPublishStep(0);
   publishForm.elements.title.focus();
 }
 
 function resetContractEditor() {
   editingContract = undefined;
+  showPublishStep(0);
   publishForm.reset();
   byId('publishHeading').textContent = 'Publicar contrato';
   byId('publishButton').textContent = 'Publicar contrato';
@@ -404,7 +452,7 @@ export function mountMaster(terminal) {
         watch('contracts', records => {
           contracts = records;
           terminal.contracts(records);
-          renderEditableRecords(byId('masterContractsList'), 'contracts', records, editContract);
+          publishedContracts.update(records);
           selectOptions(byId('npcContract'), [['', 'Selecione'], ...contracts.map(contract => [contract.id, contract.title])]);
           renderAssignmentOptions();
         }),
@@ -451,21 +499,29 @@ function readDraft() {
 
 byId('publish').onsubmit = async event => {
   event.preventDefault();
-  const form = event.currentTarget;
+  const button = byId('publishButton');
+  if (button.disabled || revealInvalidField(publishForm.elements)) return;
+  if (publishStep !== publishSteps.length - 1) {
+    showPublishStep(publishSteps.length - 1);
+    publishTabs[publishStep].focus();
+    return;
+  }
   const contract = readDraft();
   if (contract.type === 'Compulsório' && contract.audience === 'solo') {
+    showPublishStep(1);
     publishStatus.textContent = 'Contratos compulsórios são destinados a equipes. Você pode deixar a equipe como Nenhuma.';
     return;
   }
   if (!editingContract && contract.closesAt && contract.closesAt.toMillis() <= Date.now()) {
+    showPublishStep(1);
     publishStatus.textContent = 'Escolha um horário futuro para o encerramento.';
     return;
   }
   if (contract.logo && !/^https:\/\//i.test(contract.logo)) {
+    showPublishStep(0);
     publishStatus.textContent = 'Use um link HTTPS para o logo da contratante.';
     return;
   }
-  const button = form.querySelector('button');
   button.disabled = true;
   try {
     if (editingContract) {

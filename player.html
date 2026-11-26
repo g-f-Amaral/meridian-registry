@@ -7,9 +7,9 @@
 <title>Meridian — Terminal de pilotos</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
 <link rel="stylesheet" href="styles.css?v=directory-design">
-<link rel="stylesheet" href="player.css?v=dossier-reveal">
+<link rel="stylesheet" href="player.css?v=master-workspace">
 <script defer src="js/access-feed.js?v=terminal-typing"></script>
-<script type="module" src="js/player.js?v=master-acceptance"></script>
+<script type="module" src="js/player.js?v=master-workspace"></script>
 </head>
 <body>
 <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
@@ -173,14 +173,19 @@
   </nav>
 <section id="masterContracts" aria-label="Publicar contratos">
 <div class="master-editor">
-<form id="publish" class="pilot-profile">
+<form id="publish" class="pilot-profile" novalidate>
 <h2 id="publishHeading">Publicar contrato</h2>
-<fieldset><legend>Identificação e pagamento</legend><div class="profile-fields">
+<nav class="publish-tabs" aria-label="Etapas do contrato">
+  <button type="button" class="secondary" data-publish-step="0" aria-controls="publishIdentity" aria-current="step">Identificação</button>
+  <button type="button" class="secondary" data-publish-step="1" aria-controls="publishEnrollment">Inscrição</button>
+  <button type="button" class="secondary" data-publish-step="2" aria-controls="publishDossier">Dossiê</button>
+</nav>
+<fieldset id="publishIdentity" data-publish-section><legend>Identificação e pagamento</legend><div class="profile-fields">
 <label>Título<input name="title" required></label><label>Contratante<input name="issuer" required></label>
 <label>Logo da contratante<input name="logo" type="url" placeholder="https://…"></label>
 <label>Local<input name="location"></label><label>Recompensa<input name="reward"></label>
 </div></fieldset>
-<fieldset><legend>Inscrição e partida</legend><div class="profile-fields">
+<fieldset id="publishEnrollment" data-publish-section hidden><legend>Inscrição e partida</legend><div class="profile-fields">
 <label>Janela de partida<input name="deadline"></label><label>Encerramento das inscrições<input name="closesAt" type="datetime-local"></label>
 <label>Modalidade<select name="type"><option>Convencional</option><option>Emergencial</option><option>Compulsório</option></select></label>
 <label>Equipe designada<select name="assignedTeam" id="assignedTeam"><option value="">Nenhuma</option></select><small>Contratos compulsórios sem equipe aguardam designação posterior.</small></label>
@@ -190,7 +195,7 @@
 <label><input type="checkbox" name="open" style="width:auto;display:inline"> Aberto a múltiplos participantes</label>
 <label><input type="checkbox" name="featured" style="width:auto;display:inline"> Destacar no mural</label>
 </fieldset>
-<fieldset><legend>Dossiê de operação</legend>
+<fieldset id="publishDossier" data-publish-section hidden><legend>Dossiê de operação</legend>
 <label>Critério de recompensa<select name="rewardMode"><option value="">Conforme o dossiê</option><option value="cooperative">Cooperativo · por entrega</option><option value="competitive">Competitivo · primeiro a cumprir</option></select></label>
 <label>Condições da recompensa<textarea name="terms" placeholder="Informe se o pagamento é por entrega ou para quem cumprir primeiro."></textarea></label>
 <div class="profile-fields">
@@ -200,15 +205,19 @@
 <label>Resumo da situação<input name="situationTitle"></label>
 <label>Situação<textarea name="situation"></textarea></label><label>Objetivos<textarea name="brief" required placeholder="Um por linha"></textarea></label>
 </fieldset>
-<button id="publishButton">Publicar contrato</button>
-<button id="cancelContractEdit" class="secondary" type="button" hidden>Cancelar edição</button>
+<div class="publish-actions">
+  <button id="publishBack" class="secondary" type="button" hidden>Voltar</button>
+  <button id="publishNext" type="button">Continuar</button>
+  <button id="publishButton" type="submit" hidden>Publicar contrato</button>
+  <button id="cancelContractEdit" class="secondary" type="button" hidden>Cancelar edição</button>
+</div>
 <p id="publishStatus" role="status"></p>
 </form>
 <section class="master-preview" aria-labelledby="previewHeading">
 <h2 id="previewHeading">Prévia do dossiê</h2><div id="masterPreview"></div>
 </section>
 </div>
-<h2>Contratos publicados</h2><ul id="masterContractsList" class="master-records"></ul>
+<section class="published-contracts"><h2>Contratos publicados</h2><div id="masterContractsList"></div></section>
 </section>
 <section id="masterNpcs" aria-label="NPCs" hidden>
 <form id="npc" class="pilot-profile">

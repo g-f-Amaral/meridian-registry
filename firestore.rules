@@ -295,6 +295,7 @@ service cloud.firestore {
     }
 
     match /settlements/{id} {
+      allow delete: if master() && resource.data.status in ['paid', 'reversed'];
       allow read: if master() || (enrolled() && (
         pilotId() in resource.data.pilotIds
         || (pilot().teamId != '' && resource.data.teamId == pilot().teamId)

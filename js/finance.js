@@ -1,6 +1,8 @@
 import {
-  addDoc, collection, doc, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where
+  addDoc, collection, deleteField, doc, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+
+import { pagedRecords } from './record-list.js?v=1';
 
 const LIMIT = 1000000000;
 const MAX_PILOTS = 8;
@@ -350,18 +352,54 @@ export function mountFinance({db, identity, master = false, canRepresent = () =>
     });
   }
 
+  async function releaseArchivedAcceptance(transaction, latest) {
+    const pilotId = latest.pilotIds?.[0];
+    if (latest.teamId || latest.pilotIds?.length !== 1 || latest.participantKey !== 'pilot:' + pilotId) {
+      throw new Error('Somente o aceite de um piloto independente pode ser removido aqui.');
+    }
+    const pilot = (await transaction.get(doc(db, 'pilots', pilotId))).data();
+    if (pilot && !pilot.archived) throw new Error('Arquive o piloto antes de liberar a vaga.');
+    const contractRef = doc(db, 'contracts', latest.contractId);
+    const contract = (await transaction.get(contractRef)).data();
+    if (!contract?.open) throw new Error('A vaga só pode ser liberada em um contrato aberto.');
+    const updates = {};
+    if (Object.hasOwn(contract.registrations ?? {}, latest.participantKey)) {
+      updates.registrations = {...contract.registrations};
+      delete updates.registrations[latest.participantKey];
+    }
+    if (contract.financeWinner === latest.participantKey) updates.financeWinner = deleteField();
+    if (Object.keys(updates).length) transaction.update(contractRef, updates);
+  }
+
+  function releaseSlotField() {
+    const release = node('input', '', 'finance-release-slot');
+    release.type = 'checkbox';
+    release.name = 'releaseSlot';
+    const label = node('label', '', 'finance-release-label');
+    label.append(release, ' Liberar a vaga do piloto arquivado no contrato aberto');
+    return label;
+  }
+
+  function deletePayment(record) {
+    const fields = [node('p', record.title),
+      node('p', 'A exclusão é permanente. O pagamento e eventual estorno somem do histórico. Se o pagamento ainda estiver ativo, os créditos serão retirados das contas e do caixa.')];
+    if (!record.teamId) fields.push(releaseSlotField());
+    openForm('Excluir registro de pagamento', fields, 'Excluir permanentemente', async data => {
+      const reference = doc(db, 'settlements', record.id);
+      await runTransaction(db, async transaction => {
+        const latest = (await transaction.get(reference)).data();
+        if (latest?.status !== record.status || !['paid', 'reversed'].includes(latest.status)) {
+          throw new Error('O pagamento mudou. Abra o registro novamente.');
+        }
+        if (data.has('releaseSlot')) await releaseArchivedAcceptance(transaction, latest);
+        transaction.delete(reference);
+      });
+    });
+  }
+
   function changePayment(record, reverse) {
     const fields = [node('p', record.title), field('Motivo', textInput('reason'))];
-    if (reverse && !record.teamId) {
-      const release = node('input', '', 'finance-release-slot');
-      release.type = 'checkbox';
-      release.name = 'releaseSlot';
-      release.style.width = 'auto';
-      release.style.display = 'inline-block';
-      const label = node('label');
-      label.append(release, ' Liberar a vaga do piloto arquivado no contrato aberto');
-      fields.push(label);
-    }
+    if (reverse && !record.teamId) fields.push(releaseSlotField());
     openForm(reverse ? 'Estornar pagamento' : 'Devolver solicitação', fields,
       reverse ? 'Confirmar estorno' : 'Devolver', async data => {
         const reason = data.get('reason').trim();
@@ -371,20 +409,7 @@ export function mountFinance({db, identity, master = false, canRepresent = () =>
           const latest = (await transaction.get(reference)).data();
           if (latest?.status !== (reverse ? 'paid' : 'pending')) throw new Error('A solicitação foi atualizada.');
           if (reverse && data.has('releaseSlot')) {
-            const pilotId = latest.pilotIds?.[0];
-            if (latest.teamId || latest.pilotIds?.length !== 1 || latest.participantKey !== 'pilot:' + pilotId) {
-              throw new Error('Somente o aceite de um piloto independente pode ser removido aqui.');
-            }
-            const pilot = (await transaction.get(doc(db, 'pilots', pilotId))).data();
-            if (pilot && !pilot.archived) throw new Error('Arquive o piloto antes de liberar a vaga.');
-            const contractRef = doc(db, 'contracts', latest.contractId);
-            const contract = (await transaction.get(contractRef)).data();
-            if (!contract?.open) throw new Error('A vaga só pode ser liberada em um contrato aberto.');
-            if (Object.hasOwn(contract.registrations ?? {}, latest.participantKey)) {
-              const registrations = {...contract.registrations};
-              delete registrations[latest.participantKey];
-              transaction.update(contractRef, {registrations});
-            }
+            await releaseArchivedAcceptance(transaction, latest);
           }
           transaction.update(reference, reverse
             ? {status: 'reversed', reversalReason: reason, reversedAt: serverTimestamp()}
@@ -408,35 +433,48 @@ export function mountFinance({db, identity, master = false, canRepresent = () =>
     return panel;
   }
 
-  function paymentList() {
-    const panel = node('section', '', 'finance-panel');
-    panel.append(node('h2', master ? 'Solicitações e pagamentos' : 'Recompensas dos contratos'));
-    const order = {pending: 0, approved: 1, returned: 2, paid: 3, reversed: 4};
-    const rows = [...settlements].sort((a, b) => order[a.status] - order[b.status]
-      || (b.requestedAt?.toMillis() ?? 0) - (a.requestedAt?.toMillis() ?? 0));
-    const list = node('ul', '', 'finance-ledger');
-    for (const record of rows) {
-      const row = node('li');
-      const copy = node('div');
-      const participant = record.teamId ? teams.find(team => team.id === record.teamId)?.name ?? record.teamId
-        : pilots.find(pilot => pilot.id === record.requestedBy)?.callsign ?? 'Piloto independente';
-      copy.append(node('strong', record.title), node('small', paymentStatus[record.status] + ' · ' + participant));
-      copy.append(node('small', 'Recompensa original · ' + (record.originalReward || 'Não informada')));
-      if (record.amount != null) copy.append(node('small', 'Valor autorizado · ' + currency(record.amount)));
-      if (record.status === 'returned') copy.append(node('small', record.reason));
-      if (record.status === 'reversed') copy.append(node('small', record.reversalReason));
-      const actions = node('div', '', 'finance-actions');
-      if (master && record.status === 'pending') {
-        actions.append(button('Autorizar', () => authorize(record), false), button('Devolver', () => changePayment(record, false)));
-      }
-      if (master && record.status === 'paid') actions.append(button('Estornar', () => changePayment(record, true)));
-      const belongs = identity && record.participantKey === (identity.teamId ? 'team:' + identity.teamId : 'pilot:' + identity.id);
-      if (belongs && record.status === 'approved' && canRepresent()) actions.append(button('Dividir recompensa', () => paymentEditor(record), false));
-      row.append(copy, actions);
-      list.append(row);
+  function participantName(record) {
+    return record.teamId ? teams.find(team => team.id === record.teamId)?.name ?? record.teamId
+      : pilots.find(pilot => pilot.id === record.requestedBy)?.callsign ?? 'Piloto independente';
+  }
+
+  function paymentRow(record) {
+    const row = node('li');
+    const copy = node('div');
+    const participant = participantName(record);
+    copy.append(node('strong', record.title), node('small', paymentStatus[record.status] + ' · ' + participant));
+    copy.append(node('small', 'Recompensa original · ' + (record.originalReward || 'Não informada')));
+    if (record.amount != null) copy.append(node('small', 'Valor autorizado · ' + currency(record.amount)));
+    if (record.status === 'returned') copy.append(node('small', record.reason));
+    if (record.status === 'reversed') copy.append(node('small', record.reversalReason));
+    const actions = node('div', '', 'finance-actions');
+    if (master && record.status === 'pending') {
+      actions.append(button('Autorizar', () => authorize(record), false), button('Devolver', () => changePayment(record, false)));
     }
-    panel.append(rows.length ? list : node('p', 'Nenhuma solicitação registrada.', 'finance-muted'));
-    return panel;
+    if (master && record.status === 'paid') actions.append(button('Estornar', () => changePayment(record, true)));
+    if (master && ['paid', 'reversed'].includes(record.status)) actions.append(button('Excluir', () => deletePayment(record)));
+    const belongs = identity && record.participantKey === (identity.teamId ? 'team:' + identity.teamId : 'pilot:' + identity.id);
+    if (belongs && record.status === 'approved' && canRepresent()) actions.append(button('Dividir recompensa', () => paymentEditor(record), false));
+    row.append(copy, actions);
+
+    return row;
+  }
+
+  const paymentPanel = node('section', '', 'finance-panel');
+  paymentPanel.append(node('h2', master ? 'Solicitações e pagamentos' : 'Recompensas dos contratos'));
+  const paymentRecords = pagedRecords(paymentPanel, {
+    label: 'Buscar pagamentos por contrato, participante ou situação',
+    listClass: 'finance-ledger',
+    searchText: record => [record.title, participantName(record), paymentStatus[record.status],
+      record.originalReward, record.amount, record.reason, record.reversalReason].filter(Boolean).join(' '),
+    renderRow: paymentRow
+  });
+
+  function paymentList() {
+    const order = {pending: 0, approved: 1, returned: 2, paid: 3, reversed: 4};
+    paymentRecords.update([...settlements].sort((a, b) => order[a.status] - order[b.status]
+      || (b.requestedAt?.toMillis() ?? 0) - (a.requestedAt?.toMillis() ?? 0)));
+    return paymentPanel;
   }
 
   function adminAccounts() {
@@ -483,7 +521,10 @@ export function mountFinance({db, identity, master = false, canRepresent = () =>
 
   function render() {
     if (master) {
-      content.replaceChildren(paymentList(), adminAccounts());
+      const paymentPanel = paymentList();
+      const accounts = adminAccounts();
+      if (content.firstElementChild === paymentPanel) content.lastElementChild.replaceWith(accounts);
+      else content.replaceChildren(paymentPanel, accounts);
       return;
     }
     const parts = [accountPanel('Conta individual', {pilotId: identity.id}, !identity.npc)];
