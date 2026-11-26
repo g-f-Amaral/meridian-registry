@@ -417,8 +417,8 @@ byId('publish').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const contract = readDraft();
-  if (contract.type === 'Compulsório' && (!contract.assignedTeam || contract.audience === 'solo')) {
-    publishStatus.textContent = 'Escolha a equipe designada para o contrato compulsório.';
+  if (contract.type === 'Compulsório' && contract.audience === 'solo') {
+    publishStatus.textContent = 'Contratos compulsórios são destinados a equipes. Você pode deixar a equipe como Nenhuma.';
     return;
   }
   if (!editingContract && contract.closesAt && contract.closesAt.toMillis() <= Date.now()) {

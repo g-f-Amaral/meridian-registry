@@ -30,7 +30,7 @@ Crie os documentos pelo Console do Firebase, usando os IDs e tipos abaixo. O con
 
 Gere um código aleatório por equipe. O ID do documento aceita 16 a 128 caracteres entre letras, números, hífen e sublinhado. Por exemplo, no PowerShell, use `[guid]::NewGuid().ToString("N")`. Compartilhe a URL de Hosting com `/player.html?convite=SEU_CODIGO` ou envie o código em separado. O piloto escolhe o codinome no primeiro acesso. O codinome é único e serve para entrar em qualquer navegador. Desativar um convite bloqueia novas entradas por ele.
 
-Para publicar um contrato, use a coleção `contracts`. Todos os pilotos cadastrados podem ler essa coleção, então mantenha rascunhos e anotações do mestre em outra coleção. Em `type`, use `Convencional`, `Compulsório` ou `Emergencial`. Para um compulsório, informe o ID da equipe em `assignedTeam`. Para uma oferta convencional, esse campo é opcional. Cada linha de `brief` vira um objetivo numerado. Os campos opcionais `situationTitle`, `situation`, `terms`, `threat`, `crew`, `authority`, `image` (URL HTTPS) e `imageAlt` complementam o dossiê. O booleano `featured` indica destaque no mural.
+Para publicar um contrato, use a coleção `contracts`. Todos os pilotos cadastrados podem ler essa coleção, então mantenha rascunhos e anotações do mestre em outra coleção. Em `type`, use `Convencional`, `Compulsório` ou `Emergencial`. Para um compulsório, `assignedTeam` pode ficar vazio até que uma equipe seja designada; enquanto estiver vazio, nenhum jogador pode aceitá-lo. Para uma oferta convencional, esse campo é opcional. Cada linha de `brief` vira um objetivo numerado. Os campos opcionais `situationTitle`, `situation`, `terms`, `threat`, `crew`, `authority`, `image` (URL HTTPS) e `imageAlt` complementam o dossiê. O booleano `featured` indica destaque no mural.
 
 As regras validam participações por convite e restringem a escrita de pilotos aos próprios cadastros e ao aceite de contratos disponíveis. O aceite usa uma transação e registra o codinome, a equipe e o horário no banco. Os dados locais da demonstração permanecem no navegador onde foram criados. Para disponibilizar esses contratos no terminal, cadastre-os na coleção publicada.
 
@@ -47,3 +47,7 @@ O horário informado ao publicar usa o fuso do navegador do mestre. O contador u
 Em **Registros existentes** do painel do mestre, clique em **Habilitar login dos pilotos existentes** após publicar esta versão. Isso cria o índice de codinomes e mantém os IDs originais das fichas, das equipes e dos aceites. O painel informa codinomes ambíguos. Resolva os duplicados no Firestore antes de repetir a operação. Se um dos duplicados já tiver um índice, preserve o codinome do piloto referenciado pelo índice e renomeie os demais.
 
 O codinome concede acesso ao perfil de jogo, inclusive à edição e ao aceite. O painel do mestre usa credenciais próprias e autorização na coleção `masters`.
+
+## Mural de contratos
+
+A aba **Disponíveis** exibe as ofertas que o piloto ou sua equipe pode aceitar. O botão de aceite fica no rodapé do dossiê. Ao confirmar, o contrato aparece em **Aceitos**, incluindo os contratos exclusivos, compulsórios e inscrições em contratos abertos. Uma oferta aberta continua disponível para os demais participantes enquanto houver vagas. Na visão do mestre, as abas separam os contratos ainda sem aceite dos que já possuem ao menos um aceite.

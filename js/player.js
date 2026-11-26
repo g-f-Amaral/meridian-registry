@@ -22,6 +22,7 @@ let invitedTeam;
 const inviteCode = new URLSearchParams(location.search).get('convite')?.trim();
 let activeContract;
 let withdrawing = false;
+let contractTab = 'available';
 const expandedTeams = new Set();
 let contracts = new Map();
 let subscriptions = [];
@@ -46,6 +47,15 @@ function registrationKey() {
   return identity.teamId ? 'team:' + identity.teamId : 'pilot:' + identity.id;
 }
 
+function hasAcceptance(contract) {
+  if (masterMode) return Boolean(contract.acceptedBy || Object.keys(contract.registrations ?? {}).length);
+  if (!identity) return false;
+  if (Object.hasOwn(contract.registrations ?? {}, registrationKey())) return true;
+  return Boolean(contract.acceptedBy && (identity.teamId
+    ? contract.acceptedTeam === identity.teamId
+    : !contract.acceptedTeam && contract.acceptedBy === identity.callsign));
+}
+
 function registrationBlocked(contract) {
   const entries = contract.registrations ?? {};
   return contract.closesAt?.toMillis() <= Date.now()
@@ -54,7 +64,8 @@ function registrationBlocked(contract) {
 }
 
 function canAccept(contract) {
-  if (masterMode) return false;
+  if (masterMode || !identity) return false;
+  if (!Object.hasOwn(contract, 'open') && !identity.teamId) return false;
   const audience = identity.teamId ? 'teams' : 'solo';
   return !identity.npc && !identity.retiredTeam && !contract.acceptedBy && !registrationBlocked(contract)
     && (contract.audience === 'both' || (contract.audience ?? 'teams') === audience)
@@ -78,12 +89,15 @@ function clock(contract) {
 }
 
 function status(contract) {
-  if (contract.closesAt?.toMillis() <= Date.now()) return 'Inscrições encerradas';
   const entries = Object.keys(contract.registrations ?? {});
+  if (!masterMode && hasAcceptance(contract)) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
+  if (!contract.open && (contract.acceptedBy || entries.length)) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
+  if (isMandatory(contract) && !contract.assignedTeam) return 'Aguardando equipe';
+  if (contract.closesAt?.toMillis() <= Date.now()) return 'Inscrições encerradas';
   if (contract.open && contract.capacity > 0 && entries.length >= contract.capacity) return 'Vagas esgotadas';
   if (contract.open) return Object.hasOwn(contract.registrations ?? {}, registrationKey()) ? 'Inscrição confirmada' : 'Inscrições abertas';
   if (contract.acceptedBy || entries.length) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
-  if (isMandatory(contract)) return 'Designado';
+  if (isMandatory(contract)) return 'Designado · aguardando ciência';
   return (masterMode || canAccept(contract)) ? 'Disponível' : 'Indisponível para você';
 }
 
@@ -100,14 +114,22 @@ function details(entries) {
 
 function renderContracts() {
   const items = [...contracts.values()];
-  const open = items.filter(contract => !isMandatory(contract) && (masterMode
-    ? ['Disponível', 'Inscrições abertas'].includes(status(contract))
-    : canAccept(contract)));
-  const featured = open.find(contract => contract.featured) ?? open[0];
-  const ordered = featured ? [featured, ...items.filter(contract => contract !== featured)] : items;
-  byId('openCount').textContent = String(open.length).padStart(2, '0');
-  byId('openLabel').textContent = open.length === 1 ? 'Contrato disponível' : 'Contratos disponíveis';
-  byId('missionStatus').textContent = items.length ? '' : 'Nenhum contrato publicado neste setor.';
+  const accepted = items.filter(hasAcceptance);
+  const available = items.filter(contract => masterMode
+    ? !hasAcceptance(contract)
+    : !hasAcceptance(contract) && canAccept(contract));
+  const visible = contractTab === 'accepted' ? accepted : available;
+  const featured = contractTab === 'available' ? available.find(contract => contract.featured) : undefined;
+  const ordered = featured ? [featured, ...visible.filter(contract => contract !== featured)] : visible;
+  byId('openCount').textContent = String(visible.length).padStart(2, '0');
+  byId('openLabel').textContent = contractTab === 'accepted'
+    ? (visible.length === 1 ? 'Contrato aceito' : 'Contratos aceitos')
+    : (visible.length === 1 ? 'Contrato disponível' : 'Contratos disponíveis');
+  byId('availableCount').textContent = String(available.length);
+  byId('acceptedCount').textContent = String(accepted.length);
+  byId('missionStatus').textContent = visible.length ? '' : (contractTab === 'accepted'
+    ? 'Nenhum contrato aceito neste setor.'
+    : 'Nenhum contrato disponível neste setor.');
   byId('contracts').replaceChildren(...ordered.map(contract => {
     const card = element('article', '', contract === featured ? 'contract-summary featured' : 'contract-summary');
     card.dataset.type = contract.type;
@@ -130,6 +152,18 @@ function renderContracts() {
     card.append(intro, side);
     return card;
   }));
+}
+
+function selectContractTab(tab) {
+  contractTab = tab;
+  for (const button of document.querySelectorAll('[data-contract-tab]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.contractTab === tab));
+  }
+  renderContracts();
+}
+
+for (const button of document.querySelectorAll('[data-contract-tab]')) {
+  button.onclick = () => selectContractTab(button.dataset.contractTab);
 }
 
 function publicImage(source, alt) {
@@ -162,6 +196,25 @@ function renderDossier() {
   }
 
   byId('dossier').replaceChildren(buildDossier(contract, false));
+  const action = byId('dossierPrimary');
+  const canWithdraw = !masterMode && identity && !identity.npc && !identity.retiredTeam
+    && contract.open && Object.hasOwn(contract.registrations ?? {}, registrationKey());
+  action.hidden = !canAccept(contract) && !canWithdraw;
+  const button = byId('dossierPrimaryButton');
+  button.textContent = canWithdraw ? 'Desistir do contrato' : 'Aceitar contrato';
+  button.classList.toggle('secondary', Boolean(canWithdraw));
+  button.onclick = () => {
+    withdrawing = Boolean(canWithdraw);
+    byId('acceptMessage').textContent = withdrawing
+      ? (identity.teamId ? 'Retirar a inscrição da sua equipe?' : 'Retirar sua inscrição deste contrato?')
+      : (isMandatory(contract) ? identity.callsign + ', confirmar ciência em nome da equipe?'
+        : identity.callsign + (identity.teamId ? ', aceitar em nome da equipe?' : ', aceitar por conta própria?'));
+    byId('acceptStatus').textContent = '';
+    action.hidden = true;
+    confirmation.hidden = false;
+    acceptButton.focus();
+  };
+  if (!confirmation.hidden) action.hidden = true;
 }
 
 function buildDossier(contract, preview) {
@@ -212,38 +265,11 @@ function buildDossier(contract, preview) {
     sidebar.append(element('h3', 'Quem aceitou', 'section-label'));
     sidebar.append(registrations.length ? list : element('p', 'Nenhuma inscrição registrada.'));
   }
-  if (canAccept(contract)) {
-    const action = element('div', '', 'dossier-action');
-    const button = element('button', isMandatory(contract) ? 'Confirmar ciência' : 'Aceitar contrato');
-    button.onclick = () => {
-      withdrawing = false;
-      byId('acceptMessage').textContent = isMandatory(contract)
-        ? identity.callsign + ', confirmar ciência em nome da equipe?'
-        : identity.callsign + ', aceitar em nome da equipe?';
-      if (!identity.teamId) byId('acceptMessage').textContent = identity.callsign + ', aceitar por conta própria?';
-      confirmation.hidden = false;
-      acceptButton.focus();
-    };
-    action.append(button);
-    sidebar.append(action);
-  }
-  if (Object.hasOwn(contract.registrations ?? {}, registrationKey())) {
+  if (!preview && !masterMode && hasAcceptance(contract)) {
     sidebar.append(element('p', 'Sua inscrição está registrada.', 'dossier-receipt'));
-    if (!withdrawing) confirmation.hidden = true;
-    if (contract.open && !masterMode && !identity.npc && !identity.retiredTeam) {
-      const action = element('div', '', 'dossier-action');
-      const button = element('button', 'Desistir do contrato', 'secondary');
-      button.onclick = () => {
-        withdrawing = true;
-        byId('acceptMessage').textContent = identity.teamId
-          ? 'Retirar a inscrição da sua equipe?'
-          : 'Retirar sua inscrição deste contrato?';
-        confirmation.hidden = false;
-        acceptButton.focus();
-      };
-      action.append(button);
-      sidebar.append(action);
-    }
+  }
+  if (isMandatory(contract) && !contract.assignedTeam) {
+    sidebar.append(element('p', 'Aguardando designação de uma equipe.', 'dossier-receipt'));
   }
   if (contract.acceptedBy) {
     const receipt = status(contract) + ' · ' + contract.acceptedBy;
@@ -261,7 +287,8 @@ byId('cancelAccept').onclick = () => {
   withdrawing = false;
   confirmation.hidden = true;
   byId('acceptStatus').textContent = '';
-  byId('dossier').querySelector('.dossier-action button')?.focus();
+  renderDossier();
+  byId('dossierPrimaryButton').focus();
 };
 dialog.addEventListener('close', () => {
   const previous = activeContract;
@@ -316,9 +343,12 @@ byId('acceptForm').onsubmit = async event => {
         acceptedAt: serverTimestamp()
       });
     });
-    if (isWithdrawal && activeContract === id) {
+    if (activeContract === id) {
       withdrawing = false;
       confirmation.hidden = true;
+      dialog.close();
+      selectContractTab(isWithdrawal ? 'available' : 'accepted');
+      document.querySelector('[data-contract-tab="' + contractTab + '"]')?.focus();
     }
   } catch (error) {
     if (activeContract === id) byId('acceptStatus').textContent = error.message === 'unavailable'
@@ -633,7 +663,7 @@ byId('dossierLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=registry-edit').then(({ mountMaster }) => {
+  import('./master.js?v=contract-tabs').then(({ mountMaster }) => {
     mountMaster({
       show: showMaster,
       hide() {

@@ -74,3 +74,12 @@
 #roster .team-directory-row ul li { grid-template-columns: 1fr; gap: .25rem; padding-block: .5rem; }
 #recordEditor { width: min(100% - 2rem, 32rem); max-height: 90vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 1.2rem; }
 #recordEditor::backdrop { background: #070909c7; }
+
+/* Filtros do mural e ação persistente do dossiê. */
+.contract-tabs { display: flex; flex-wrap: wrap; gap: .65rem; margin: 1.2rem 0; }
+.contract-tabs button { display: inline-flex; align-items: center; gap: .65rem; }
+.contract-tabs [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.contract-tabs span { font: 700 .75rem/1 var(--mono); }
+.dossier-primary { display: flex; justify-content: flex-end; }
+.dossier-primary button { min-width: min(100%, 15rem); }
+@media (max-width: 560px) { .dossier-primary button { width: 100%; } }
