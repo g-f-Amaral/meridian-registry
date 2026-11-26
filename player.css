@@ -83,3 +83,15 @@
 .dossier-primary { display: flex; justify-content: flex-end; }
 .dossier-primary button { min-width: min(100%, 15rem); }
 @media (max-width: 560px) { .dossier-primary button { width: 100%; } }
+
+/* Atalho de navegação da tela de credenciais, fora do terminal de pilotos. */
+.access-corner-link {
+  position: fixed; right: max(1.25rem, env(safe-area-inset-right)); bottom: max(1.25rem, env(safe-area-inset-bottom));
+  display: inline-flex; align-items: center; gap: .7rem;
+  padding: .65rem .85rem; border: 1px solid var(--line); background: var(--bg);
+  color: var(--muted); font: 500 .72rem/1.4 var(--mono); text-transform: uppercase; text-decoration: none;
+}
+.access-corner-link:hover, .access-corner-link:focus-visible { color: var(--accent); border-color: var(--accent); }
+@media (max-width: 560px), (max-height: 550px) {
+  .access-corner-link { position: static; display: flex; width: fit-content; margin: 1.5rem 0 0 auto; }
+}

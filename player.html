@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meridian — Terminal de pilotos</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="player.css?v=contract-tabs">
-<script type="module" src="js/player.js?v=contract-tabs"></script>
+<link rel="stylesheet" href="player.css?v=pilot-access">
+<script type="module" src="js/player.js?v=pilot-access"></script>
 </head>
 <body>
 <header class="bar"><svg width="52" height="44" viewBox="0 0 112 96" aria-hidden="true"><g fill="#eef0e8"><path d="M56 2 81 29 56 56 31 29Z"/><path d="M27 34 52 61 27 88 2 61Z"/><path d="M85 34 110 61 85 88 60 61Z"/></g><path fill="#ff7448" d="M56 65 77 90H35Z"/></svg>
@@ -31,6 +31,7 @@
     <div class="access-actions"><button id="enrollSubmit">Entrar</button><button id="backToAccess" type="button" class="secondary">Voltar</button></div>
   </form>
   <button id="retryAccess" type="button" hidden>Reconectar</button>
+  <a class="access-corner-link" href="master-login.html">Acesso do mestre <span aria-hidden="true">↗</span></a>
 </main>
 <div class="terminal" id="playerTerminal" hidden>
   <aside class="sidebar">

@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signInAnonymously, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {
   collection, doc, getDoc, getFirestore, onSnapshot, query, runTransaction,
   deleteDoc, serverTimestamp, updateDoc, where, writeBatch
@@ -17,6 +17,8 @@ let auth;
 let identity;
 const masterMode = new URLSearchParams(location.search).get('modo') === 'mestre';
 let accessMode;
+let changingPilotAccount = false;
+let rememberedCallsign = '';
 const profileForm = byId('pilotProfile');
 let invitedTeam;
 const inviteCode = new URLSearchParams(location.search).get('convite')?.trim();
@@ -460,7 +462,9 @@ function showAccess(mode, message = '') {
   byId('teamField').hidden = !registering;
   enroll.elements.team.disabled = !registering;
   enroll.elements.team.required = registering;
-  byId('enrollSubmit').textContent = registering ? 'Criar equipe' : 'Entrar';
+  byId('enrollSubmit').textContent = registering ? 'Criar equipe' : mode === 'solo' ? 'Registrar piloto' : 'Entrar';
+  if (mode === 'register' || mode === 'solo') enroll.elements.callsign.value = '';
+  if (mode === 'login' && rememberedCallsign) enroll.elements.callsign.value = rememberedCallsign;
   byId('passwordAnimation').hidden = mode !== 'login';
   byId('illustrativePassword').value = '';
   accessStatus.textContent = message;
@@ -536,6 +540,15 @@ byId('makeInvite').onclick = async event => {
   }
 };
 
+// Uma identidade anônima já vinculada a um piloto continua sendo válida.
+// Para registrar outro piloto no mesmo navegador, use uma nova identidade do Firebase.
+async function freshPilotAccount(user) {
+  if (user && !user.isAnonymous) throw new Error('non-pilot-account');
+  changingPilotAccount = true;
+  if (user) await signOut(auth);
+  return (await signInAnonymously(auth)).user;
+}
+
 function addAlias(writer, key, uid) {
   writer.set(doc(db, 'pilotAliases', key), {pilotId: uid});
 }
@@ -564,8 +577,9 @@ enroll.onsubmit = async event => {
   button.disabled = true;
   byId('backToAccess').disabled = true;
   try {
-    const uid = auth.currentUser.uid;
-    const profileRef = doc(db, 'pilots', uid);
+    let user = auth.currentUser ?? await freshPilotAccount(null);
+    let uid = user.uid;
+    let profileRef = doc(db, 'pilots', uid);
     const key = callsign.toLowerCase();
     const aliasRef = doc(db, 'pilotAliases', key);
     const alias = await getDoc(aliasRef);
@@ -588,9 +602,18 @@ enroll.onsubmit = async event => {
       await openTerminal({...profile.data(), id: pilotId});
       return;
     }
-    if (alias.exists() || existing.exists()) {
-      accessStatus.textContent = alias.exists() ? 'Este codinome já está registrado.' : 'Este navegador já criou um piloto. Use Login para acessar um cadastro.';
+    if (alias.exists()) {
+      accessStatus.textContent = 'Este codinome já está registrado. Use Login para acessar esse piloto.';
       return;
+    }
+    if (existing.exists()) {
+      if (accessMode !== 'solo' && !registering) {
+        accessStatus.textContent = 'Este navegador já criou um piloto. Use Login para acessar um cadastro.';
+        return;
+      }
+      user = await freshPilotAccount(user);
+      uid = user.uid;
+      profileRef = doc(db, 'pilots', uid);
     }
     if (accessMode === 'solo') {
       const batch = writeBatch(db);
@@ -635,9 +658,22 @@ enroll.onsubmit = async event => {
     await batch.commit();
     await animateAccess();
     await openTerminal({ callsign, teamId, id: uid });
-  } catch {
-    accessStatus.textContent = accessMode === 'login' ? 'Não foi possível abrir a ficha deste piloto. Tente novamente.' : 'Não foi possível concluir o cadastro. Confira o convite e o codinome.';
+  } catch (error) {
+    if (error.code === 'auth/network-request-failed') {
+      accessStatus.textContent = 'Não foi possível conectar ao registro Meridian. Tente novamente.';
+    } else if (error.code === 'auth/too-many-requests') {
+      accessStatus.textContent = 'Muitas tentativas de cadastro. Aguarde um pouco e tente novamente.';
+    } else if (error.message === 'non-pilot-account') {
+      accessStatus.textContent = 'O cadastro precisa de uma sessão de piloto. Reabra o terminal e tente novamente.';
+    } else {
+      accessStatus.textContent = accessMode === 'login'
+        ? 'Não foi possível abrir a ficha deste piloto. Tente novamente.'
+        : accessMode === 'solo'
+          ? 'Não foi possível registrar o piloto independente. Confira o codinome e tente novamente.'
+          : 'Não foi possível concluir o cadastro. Confira os dados e tente novamente.';
+    }
   } finally {
+    changingPilotAccount = false;
     button.disabled = false;
     byId('backToAccess').disabled = false;
   }
@@ -717,17 +753,17 @@ if (masterMode) {
     auth = getAuth(app);
     db = getFirestore(app);
     onAuthStateChanged(auth, async session => {
+      if (changingPilotAccount || identity) return;
       try {
         if (!session) {
-          await signInAnonymously(auth);
+          if (!auth.currentUser) await signInAnonymously(auth);
           return;
         }
         const profile = await getDoc(doc(db, 'pilots', session.uid));
+        if (changingPilotAccount || identity || auth.currentUser?.uid !== session.uid) return;
         if (profile.exists()) {
+          rememberedCallsign = profile.data().callsign;
           showAccess(undefined);
-          byId('registerTeam').disabled = true;
-          byId('registerSolo').disabled = true;
-          enroll.elements.callsign.value = profile.data().callsign;
           return;
         }
         if (!inviteCode) {
