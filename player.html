@@ -7,8 +7,8 @@
 <title>Meridian — Terminal de pilotos</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
 <link rel="stylesheet" href="styles.css?v=directory-design">
-<link rel="stylesheet" href="player.css?v=directory-design">
-<script type="module" src="js/player.js?v=dossier-navigation"></script>
+<link rel="stylesheet" href="player.css?v=finance">
+<script type="module" src="js/player.js?v=finance"></script>
 </head>
 <body>
 <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
@@ -40,6 +40,7 @@
     <nav aria-label="Terminal de pilotos">
       <button class="secondary" data-panel="missions" aria-current="page">Contratos</button>
       <button class="secondary" data-panel="team">Minha equipe</button>
+      <button class="secondary" data-panel="finance">Financeiro</button>
       <button class="secondary" data-panel="dispatch">Transmissões</button>
       <button id="masterNav" class="secondary" data-panel="masterArea" hidden>Área do mestre</button>
     </nav>
@@ -90,6 +91,15 @@
         <ul id="directoryList" class="directory-list"></ul>
         <p id="directoryStatus" class="directory-status" role="status"></p>
       </section>
+      <section id="teamLeadership" class="pilot-profile" hidden>
+        <h2>Liderança</h2>
+        <p id="teamCommander"></p>
+        <form id="transferLeadership" hidden>
+          <label>Novo comandante<select name="leader" required></select></label>
+          <button type="submit" class="secondary">Transferir liderança</button>
+        </form>
+        <p id="leadershipStatus" role="status"></p>
+      </section>
       <form id="pilotProfile" class="pilot-profile">
         <h2>Minha ficha</h2>
         <div class="profile-fields">
@@ -105,6 +115,14 @@
       <p class="section-label">Terminal / Omninet</p><h1>Transmissões</h1>
       <div id="bulletins"></div>
     </section>
+    <section id="finance" hidden aria-labelledby="financeTitle">
+      <div class="master-page-heading">
+        <p class="section-label">Meridian / Créditos</p>
+        <h1 id="financeTitle">Financeiro</h1>
+      </div>
+      <p id="financeStatus" role="status"></p>
+      <div id="financeContent"></div>
+    </section>
     <section id="masterArea" hidden></section>
     <p id="terminalStatus" role="status"></p>
   </main>
@@ -114,6 +132,7 @@
     <div class="viewer-bar"><button type="button" class="secondary" id="closeDossier">← Todos os contratos</button></div>
     <div class="viewer-page" id="dossier"></div>
     <div class="viewer-footer dossier-primary" id="dossierPrimary" hidden>
+      <p id="dossierActionNote"></p>
       <button id="dossierPrimaryButton" type="button">Aceitar contrato</button>
     </div>
     <footer class="viewer-footer" id="confirmation" hidden>

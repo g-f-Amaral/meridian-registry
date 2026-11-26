@@ -52,7 +52,8 @@ service cloud.firestore {
 
     function activeTeamOwner() {
       let team = get(/databases/$(db)/documents/teams/$(pilot().teamId)).data;
-      return team.owner == pilotId() && !team.get('archived', false);
+      return team.get('leaderId', team.get('owner', '')) == pilotId()
+        && !team.get('archived', false) && !team.get('npc', false);
     }
 
     match /invites/{code} {
@@ -109,7 +110,17 @@ service cloud.firestore {
       allow create, update: if master();
     }
 
+    function validCommander(teamId, id) {
+      let candidate = get(/databases/$(db)/documents/pilots/$(id)).data;
+      return candidate.teamId == teamId && !candidate.get('archived', false) && !candidate.get('npc', false);
+    }
+
     match /teams/{teamId} {
+      allow update: if enrolled() && pilot().teamId == teamId && activeTeamOwner()
+        && !pilot().get('npc', false)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['leaderId'])
+        && request.resource.data.leaderId is string
+        && validCommander(teamId, request.resource.data.leaderId);
       allow read, create, update: if master();
       allow get: if signedIn();
       allow create: if signedIn() && !exists(profilePath())
@@ -130,12 +141,7 @@ service cloud.firestore {
 
     function playerCanAccept() {
       let teamId = pilot().teamId;
-      return !pilot().get('npc', false) && (teamId == '' || !teamIsNpc(teamId));
-    }
-
-    function teamIsNpc(teamId) {
-      let path = /databases/$(db)/documents/teams/$(teamId);
-      return exists(path) && (get(path).data.get('npc', false) || get(path).data.get('archived', false));
+      return !pilot().get('npc', false) && (teamId == '' || activeTeamOwner());
     }
 
     function registrationOpen() {
@@ -167,22 +173,23 @@ service cloud.firestore {
         && entry.at == request.time;
     }
 
-    function withdrawRegistration() {
+    function withdrawRegistration(contractId) {
       let key = participantKey();
       let before = resource.data.get('registrations', {});
       let after = request.resource.data.registrations;
-      return resource.data.get('open', false) == true
+      return !existsAfter(settlementPath(contractId, key))
+        && resource.data.get('open', false) == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registrations'])
         && before.keys().hasAny([key]) && !after.keys().hasAny([key])
         && after.diff(before).affectedKeys().hasOnly([key]);
     }
 
     match /contracts/{id} {
-      allow update: if enrolled() && playerCanAccept() && withdrawRegistration();
+      allow update: if enrolled() && playerCanAccept() && withdrawRegistration(id);
       allow read: if enrolled() || master();
       allow create, update, delete: if master();
       allow update: if enrolled() && playerCanAccept()
-        && !resource.data.keys().hasAny(['acceptedBy'])
+        && !resource.data.keys().hasAny(['acceptedBy', 'financeWinner'])
         && registrationOpen()
         && (resource.data.get('assignedTeam', '') == '' || resource.data.assignedTeam == pilot().teamId)
         && (resource.data.type != 'Compulsório' || (pilot().teamId != '' && resource.data.assignedTeam == pilot().teamId))
@@ -196,6 +203,116 @@ service cloud.firestore {
             && request.resource.data.acceptedTeam == pilot().teamId
             && request.resource.data.acceptedAt == request.time)
         );
+    }
+
+    function settlementPath(contractId, key) {
+      let id = contractId + ':' + key;
+      return /databases/$(db)/documents/settlements/$(id);
+    }
+
+    function acceptedForSettlement(contractId, key) {
+      let contract = getAfter(/databases/$(db)/documents/contracts/$(contractId)).data;
+      return contract.get('financeWinner', key) == key
+        && (contract.get('registrations', {}).keys().hasAny([key])
+          || (pilot().teamId != '' && contract.get('acceptedTeam', '') == pilot().teamId
+            && contract.get('acceptedBy', '') != ''));
+    }
+
+    function requestSettlement(id) {
+      let data = request.resource.data;
+      let key = participantKey();
+      let contract = get(/databases/$(db)/documents/contracts/$(data.contractId)).data;
+      return data.keys().hasOnly(['contractId', 'participantKey', 'teamId', 'pilotIds',
+          'title', 'originalReward', 'status', 'requestedBy', 'requestedAt'])
+        && id == data.contractId + ':' + key
+        && data.participantKey == key
+        && data.teamId == pilot().teamId
+        && data.pilotIds == (data.teamId == '' ? [pilotId()] : [])
+        && data.title == contract.title && data.originalReward == contract.get('reward', '')
+        && acceptedForSettlement(data.contractId, key)
+        && data.status == 'pending' && data.requestedBy == pilotId() && data.requestedAt == request.time;
+    }
+
+    function representsSettlement(data) {
+      return data.participantKey == participantKey() && playerCanAccept();
+    }
+
+    function validCredits(amount) {
+      return amount is int && amount >= 0 && amount <= 1000000000;
+    }
+
+    function shareAt(shares, index) {
+      return index < shares.size() ? shares[index] : 0;
+    }
+
+    function validDistribution(before, after) {
+      let shares = after.shares;
+      let treasury = after.treasury;
+      return shares is list && shares.size() == before.pilotIds.size()
+        && shares.size() > 0 && shares.size() <= 8
+        && validCredits(treasury) && (before.teamId != '' || treasury == 0)
+        && validCredits(shareAt(shares, 0)) && validCredits(shareAt(shares, 1))
+        && validCredits(shareAt(shares, 2)) && validCredits(shareAt(shares, 3))
+        && validCredits(shareAt(shares, 4)) && validCredits(shareAt(shares, 5))
+        && validCredits(shareAt(shares, 6)) && validCredits(shareAt(shares, 7))
+        && treasury + shareAt(shares, 0) + shareAt(shares, 1) + shareAt(shares, 2)
+          + shareAt(shares, 3) + shareAt(shares, 4) + shareAt(shares, 5)
+          + shareAt(shares, 6) + shareAt(shares, 7) == before.amount;
+    }
+
+    function masterSettlementUpdate(before, after) {
+      let changes = after.diff(before).affectedKeys();
+      return (before.status == 'pending' && (
+        (after.status == 'returned' && changes.hasOnly(['status', 'reason'])
+          && after.reason is string && after.reason.size() > 0 && after.reason.size() <= 140)
+        || (after.status == 'approved'
+          && changes.hasOnly(['status', 'amount', 'pilotIds', 'pilotNames', 'approvedAt'])
+          && validCredits(after.amount) && after.approvedAt == request.time
+          && after.pilotIds is list && after.pilotNames is list
+          && after.pilotIds.size() > 0 && after.pilotIds.size() <= 8
+          && after.pilotIds.toSet().size() == after.pilotIds.size()
+          && after.pilotIds.size() == after.pilotNames.size()
+          && (before.teamId != '' || after.pilotIds == before.pilotIds))
+      )) || (before.status == 'paid' && after.status == 'reversed'
+        && changes.hasOnly(['status', 'reversalReason', 'reversedAt'])
+        && after.reversedAt == request.time && after.reversalReason is string
+        && after.reversalReason.size() > 0 && after.reversalReason.size() <= 140);
+    }
+
+    match /settlements/{id} {
+      allow read: if master() || (enrolled() && (
+        pilotId() in resource.data.pilotIds
+        || (pilot().teamId != '' && resource.data.teamId == pilot().teamId)
+      ));
+      allow create: if enrolled() && playerCanAccept() && requestSettlement(id);
+      allow update: if master() && masterSettlementUpdate(resource.data, request.resource.data);
+      allow update: if enrolled() && representsSettlement(resource.data)
+        && resource.data.status == 'returned' && request.resource.data.status == 'pending'
+        && acceptedForSettlement(resource.data.contractId, resource.data.participantKey)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'requestedAt', 'requestedBy'])
+        && request.resource.data.requestedAt == request.time && request.resource.data.requestedBy == pilotId();
+      allow update: if enrolled() && representsSettlement(resource.data)
+        && resource.data.status == 'approved' && request.resource.data.status == 'paid'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'shares', 'treasury', 'paidAt'])
+        && request.resource.data.paidAt == request.time && validDistribution(resource.data, request.resource.data);
+    }
+
+    match /creditMovements/{id} {
+      allow read: if master() || (enrolled() && (
+        resource.data.pilotId == pilotId()
+        || (pilot().teamId != '' && resource.data.teamId == pilot().teamId)
+      ));
+      allow create: if enrolled() && !pilot().get('npc', false)
+        && request.resource.data.keys().hasOnly(['pilotId', 'teamId', 'kind', 'amount', 'description', 'at', 'createdBy'])
+        && request.resource.data.createdBy == pilotId()
+        && request.resource.data.at == request.time
+        && request.resource.data.kind in ['credit', 'debit']
+        && validCredits(request.resource.data.amount) && request.resource.data.amount > 0
+        && request.resource.data.description is string && request.resource.data.description.size() > 0
+        && request.resource.data.description.size() <= 140
+        && ((request.resource.data.pilotId == pilotId() && request.resource.data.teamId == '')
+          || (request.resource.data.pilotId == '' && pilot().teamId != ''
+            && request.resource.data.teamId == pilot().teamId && activeTeamOwner()));
     }
   }
 }

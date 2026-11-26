@@ -5,6 +5,7 @@ import {
   deleteDoc, serverTimestamp, updateDoc, where, writeBatch
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
+import { mountFinance } from './finance.js?v=finance';
 
 const byId = id => document.getElementById(id);
 const accessStatus = byId('accessStatus');
@@ -29,6 +30,14 @@ const expandedTeams = new Set();
 let directoryRecords = {teams: [], pilots: []};
 let contracts = new Map();
 let subscriptions = [];
+let finance;
+let teamRecord;
+let teamPilots = [];
+
+function canRepresent() {
+  return Boolean(identity && !masterMode && !identity.npc && !identity.retiredTeam
+    && (!identity.teamId || (teamRecord?.leaderId ?? teamRecord?.owner) === identity.id));
+}
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
@@ -66,14 +75,18 @@ function registrationBlocked(contract) {
     || (contract.open ? contract.capacity > 0 && Object.keys(entries).length >= contract.capacity : Object.keys(entries).length > 0);
 }
 
-function canAccept(contract) {
+function eligibleContract(contract) {
   if (masterMode || !identity) return false;
   if (!Object.hasOwn(contract, 'open') && !identity.teamId) return false;
   const audience = identity.teamId ? 'teams' : 'solo';
-  return !identity.npc && !identity.retiredTeam && !contract.acceptedBy && !registrationBlocked(contract)
+  return !identity.npc && !identity.retiredTeam && !contract.acceptedBy && !contract.financeWinner && !registrationBlocked(contract)
     && (contract.audience === 'both' || (contract.audience ?? 'teams') === audience)
     && (!contract.assignedTeam || contract.assignedTeam === identity.teamId)
     && (!isMandatory(contract) || Boolean(identity.teamId && contract.assignedTeam === identity.teamId));
+}
+
+function canAccept(contract) {
+  return eligibleContract(contract) && canRepresent();
 }
 
 function countdown(contract) {
@@ -101,7 +114,7 @@ function status(contract) {
   if (contract.open) return Object.hasOwn(contract.registrations ?? {}, registrationKey()) ? 'Inscrição confirmada' : 'Inscrições abertas';
   if (contract.acceptedBy || entries.length) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
   if (isMandatory(contract)) return 'Designado · aguardando ciência';
-  return (masterMode || canAccept(contract)) ? 'Disponível' : 'Indisponível para você';
+  return (masterMode || eligibleContract(contract)) ? 'Disponível' : 'Indisponível para você';
 }
 
 function details(entries) {
@@ -120,7 +133,7 @@ function renderContracts() {
   const accepted = items.filter(hasAcceptance);
   const available = items.filter(contract => masterMode
     ? !hasAcceptance(contract)
-    : !hasAcceptance(contract) && canAccept(contract));
+    : !hasAcceptance(contract) && eligibleContract(contract));
   const visible = contractTab === 'accepted' ? accepted : available;
   const featured = contractTab === 'available' ? available.find(contract => contract.featured) : undefined;
   const ordered = featured ? [featured, ...visible.filter(contract => contract !== featured)] : visible;
@@ -139,8 +152,9 @@ function renderContracts() {
     const intro = element('div');
     const issuer = element('p', contract.issuer, 'issuer');
     addIssuerLogo(issuer, contract.logo);
+    const payment = !masterMode && hasAcceptance(contract) ? finance?.contractPaymentLabel(contract.id) : '';
     intro.append(issuer, element('h2', contract.title),
-      element('span', contract.type + ' · ' + status(contract), 'chip'));
+      element('span', contract.type + ' · ' + (payment || status(contract)), 'chip'));
     const side = element('div', '', 'summary-side');
     const button = element('button', 'Ver contrato ↗', 'secondary');
     button.dataset.contractId = contract.id;
@@ -200,14 +214,20 @@ function renderDossier() {
 
   byId('dossier').replaceChildren(buildDossier(contract, false));
   const action = byId('dossierPrimary');
-  const canWithdraw = !masterMode && identity && !identity.npc && !identity.retiredTeam
+  const settlement = !masterMode && hasAcceptance(contract) ? finance?.settlementFor(contract.id) : undefined;
+  const withdrawal = !masterMode && identity && !identity.npc && !identity.retiredTeam && !settlement
     && contract.open && Object.hasOwn(contract.registrations ?? {}, registrationKey());
-  action.hidden = !canAccept(contract) && !canWithdraw;
+  const allowed = canRepresent();
   const button = byId('dossierPrimaryButton');
-  button.textContent = canWithdraw ? 'Desistir do contrato' : 'Aceitar contrato';
-  button.classList.toggle('secondary', Boolean(canWithdraw));
+  const note = byId('dossierActionNote');
+  action.hidden = !eligibleContract(contract) && !withdrawal;
+  button.disabled = !allowed;
+  note.textContent = allowed || action.hidden ? '' : (withdrawal
+    ? 'Apenas o comandante pode desistir pela equipe.' : 'Apenas o comandante pode aceitar pela equipe.');
+  button.textContent = withdrawal ? 'Desistir do contrato' : 'Aceitar contrato';
+  button.classList.toggle('secondary', Boolean(withdrawal));
   button.onclick = () => {
-    withdrawing = Boolean(canWithdraw);
+    withdrawing = Boolean(withdrawal);
     byId('acceptMessage').textContent = withdrawing
       ? (identity.teamId ? 'Retirar a inscrição da sua equipe?' : 'Retirar sua inscrição deste contrato?')
       : (isMandatory(contract) ? identity.callsign + ', confirmar ciência em nome da equipe?'
@@ -217,6 +237,7 @@ function renderDossier() {
     confirmation.hidden = false;
     acceptButton.focus();
   };
+  if (!allowed) confirmation.hidden = true;
   if (!confirmation.hidden) action.hidden = true;
 }
 
@@ -270,6 +291,7 @@ function buildDossier(contract, preview) {
   }
   if (!preview && !masterMode && hasAcceptance(contract)) {
     sidebar.append(element('p', 'Sua inscrição está registrada.', 'dossier-receipt'));
+    finance?.appendContractAction(sidebar, contract);
   }
   if (isMandatory(contract) && !contract.assignedTeam) {
     sidebar.append(element('p', 'Aguardando designação de uma equipe.', 'dossier-receipt'));
@@ -305,7 +327,7 @@ dialog.addEventListener('close', () => {
 
 byId('acceptForm').onsubmit = async event => {
   event.preventDefault();
-  if (acceptButton.disabled || !activeContract) return;
+  if (acceptButton.disabled || !activeContract || !canRepresent()) return;
   const id = activeContract;
   const isWithdrawal = withdrawing;
   const reference = doc(db, 'contracts', id);
@@ -501,12 +523,48 @@ function showMaster() {
   byId('masterDirectory').hidden = false;
 }
 
+function renderLeadership() {
+  const form = byId('transferLeadership');
+  const select = form.elements.leader;
+  const leader = teamRecord?.leaderId ?? teamRecord?.owner;
+  const eligible = teamPilots.filter(pilot => !pilot.npc && pilot.id !== leader);
+  const selected = select.value;
+  select.replaceChildren(new Option('Selecione um integrante', ''),
+    ...eligible.map(pilot => new Option(pilot.callsign, pilot.id)));
+  if (eligible.some(pilot => pilot.id === selected)) select.value = selected;
+  const name = teamPilots.find(pilot => pilot.id === leader)?.callsign;
+  byId('teamCommander').textContent = name ? 'Comandante · ' + name : 'Comandante sem piloto ativo no registro';
+  const commander = Boolean(identity?.teamId && canRepresent());
+  form.hidden = !commander || !eligible.length;
+  byId('makeInvite').hidden = !commander;
+  byId('teamInvite').hidden = !commander;
+}
+
+byId('transferLeadership').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const leader = form.elements.leader.value;
+  if (!leader || !canRepresent() || !identity.teamId) return;
+  const button = form.querySelector('button');
+  button.disabled = true;
+  try {
+    await updateDoc(doc(db, 'teams', identity.teamId), {leaderId: leader});
+    byId('leadershipStatus').textContent = 'Liderança transferida.';
+  } catch {
+    byId('leadershipStatus').textContent = 'Não foi possível transferir a liderança.';
+  } finally {
+    button.disabled = false;
+  }
+};
+
 async function openTerminal(profile) {
   identity = profile;
   const team = identity.teamId ? await getDoc(doc(db, 'teams', identity.teamId)) : null;
   if (team && !team.exists()) throw new Error('missing-team');
   const teamName = team?.data().name ?? 'Mercenário independente';
-  identity.npc = Boolean(profile.npc || team?.data().npc);
+  teamRecord = team?.data();
+  teamPilots = [];
+  identity.npc = Boolean(profile.npc || teamRecord?.npc);
   identity.retiredTeam = Boolean(team?.data().archived);
   if (profile.archived) throw new Error('archived-pilot');
   byId('pilotName').textContent = identity.callsign;
@@ -515,8 +573,8 @@ async function openTerminal(profile) {
   document.querySelector('[data-panel="team"]').textContent = team ? 'Minha equipe' : 'Meu perfil';
   byId('roster').hidden = !team;
   byId('roster').previousElementSibling.hidden = !team;
-  byId('makeInvite').hidden = identity.retiredTeam || team?.data().owner !== identity.id;
-  byId('teamInvite').hidden = byId('makeInvite').hidden;
+  byId('teamLeadership').hidden = !team;
+  renderLeadership();
   profileForm.elements.realName.value = profile.realName ?? '';
   profileForm.elements.licenseLevel.value = profile.licenseLevel ?? '';
   profileForm.elements.mechName.value = profile.mechName ?? '';
@@ -525,7 +583,28 @@ async function openTerminal(profile) {
   byId('pilotLogout').hidden = false;
   byId('missionStatus').textContent = 'Consultando o registro Meridian…';
   for (const stop of subscriptions) stop();
+  finance?.close();
+  finance = mountFinance({
+    db, identity, canRepresent,
+    openFinance() {
+      dialog.close();
+      document.querySelector('[data-panel="finance"]').click();
+    },
+    onChange() {
+      if (contractTab === 'accepted') renderContracts();
+      if (dialog.open) renderDossier();
+    }
+  });
   subscriptions = [
+    ...(team ? [onSnapshot(team.ref, snapshot => {
+      teamRecord = snapshot.data();
+      identity.npc = Boolean(profile.npc || teamRecord?.npc);
+      identity.retiredTeam = Boolean(!teamRecord || teamRecord.archived);
+      renderLeadership();
+      renderContracts();
+      finance.refresh();
+      if (dialog.open) renderDossier();
+    }, reportError)] : []),
     onSnapshot(collection(db, 'contracts'), snapshot => {
       contracts = new Map(snapshot.docs.map(entry => [entry.id, { ...entry.data(), id: entry.id }]));
       renderContracts();
@@ -535,10 +614,11 @@ async function openTerminal(profile) {
       }
     }, reportError),
     ...(identity.teamId ? [onSnapshot(query(collection(db, 'pilots'), where('teamId', '==', identity.teamId)), snapshot => {
-      byId('roster').replaceChildren(...snapshot.docs.filter(entry => !entry.data().archived).map(entry => {
-        const pilot = entry.data();
+      teamPilots = snapshot.docs.map(entry => ({...entry.data(), id: entry.id})).filter(pilot => !pilot.archived);
+      renderLeadership();
+      byId('roster').replaceChildren(...teamPilots.map(pilot => {
         const row = element('li');
-        const own = entry.id === identity.id;
+        const own = pilot.id === identity.id;
         const name = element('div');
         name.append(element('strong', pilot.callsign));
         if (pilot.realName) name.append(element('small', pilot.realName));
@@ -786,6 +866,7 @@ async function exitPilot() {
   try {
     await deleteDoc(doc(db, 'pilotSessions', auth.currentUser.uid));
     for (const stop of subscriptions) stop();
+    finance?.close();
     location.replace(location.pathname);
   } catch {
     if (dialog.open) dialog.close();
@@ -799,10 +880,15 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=dossier-navigation').then(({ mountMaster }) => {
+  import('./master.js?v=finance').then(({ mountMaster }) => {
     mountMaster({
-      show: showMaster,
+      show(masterDb) {
+        showMaster();
+        finance = mountFinance({db: masterDb, master: true});
+      },
       hide() {
+        finance?.close();
+        finance = undefined;
         identity = undefined;
         byId('playerTerminal').hidden = true;
         byId('pilotLogout').hidden = true;
@@ -820,6 +906,7 @@ if (masterMode) {
       teams(records, pilots) {
         directoryRecords = {teams: records, pilots};
         renderMasterDirectory();
+        finance?.setRoster(records, pilots);
       },
       preview(contract) { byId('masterPreview').replaceChildren(buildDossier(contract, true)); }
     });

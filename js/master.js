@@ -360,7 +360,7 @@ export function mountMaster(terminal) {
         return;
       }
       status.textContent = '';
-      terminal.show();
+      terminal.show(db);
       renderPreview();
       subscriptions = [
         watch('teams', records => { teams = records.filter(team => !team.archived); renderRegistry(); terminal.teams(teams, pilots); }),
