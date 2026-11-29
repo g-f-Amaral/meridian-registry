@@ -181,8 +181,16 @@ export function mountFinance({db, identity, master = false, canRepresent = () =>
         editor.close();
         status.textContent = 'Operação registrada.';
       } catch (error) {
-        const detail = error.code ? '' : error.message;
-        feedback.textContent = detail || 'Não foi possível registrar a operação. Atualize o Financeiro e tente novamente.';
+        const code = error.code;
+        const messages = {
+          'permission-denied': 'O Firebase recusou a operação. Confira se as regras estão atualizadas e se você está na sessão correta.',
+          'unavailable': 'O Firebase está indisponível. Confira a conexão e tente novamente.',
+          'aborted': 'O registro foi alterado durante a operação. Atualize o Financeiro e tente novamente.'
+        };
+        feedback.textContent = code
+          ? (messages[code] ?? 'Não foi possível registrar a operação.') + ' (' + code + ')'
+          : error.message || 'Não foi possível registrar a operação.';
+        if (code) console.error('Meridian · operação financeira:', code, error.message);
       } finally {
         busy = false;
         submit.disabled = false;

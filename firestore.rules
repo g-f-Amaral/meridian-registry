@@ -248,31 +248,40 @@ service cloud.firestore {
         && data.status == 'pending' && data.requestedBy == pilotId() && data.requestedAt == request.time;
     }
 
+    function settlementTeamCommander(teamId, id) {
+      let team = get(/databases/$(db)/documents/teams/$(teamId)).data;
+      return team.get('leaderId', team.get('owner', '')) == id
+        && !team.get('archived', false) && !team.get('npc', false);
+    }
+
     function representsSettlement(data) {
-      return data.participantKey == participantKey() && playerCanAccept();
+      let id = get(sessionPath(request.auth.uid)).data.pilotId;
+      let profile = get(/databases/$(db)/documents/pilots/$(id)).data;
+      let teamId = profile.teamId;
+      return !profile.get('archived', false) && !profile.get('npc', false)
+        && data.teamId == teamId
+        && (teamId == ''
+          ? data.participantKey == 'pilot:' + id
+          : data.participantKey == 'team:' + teamId && settlementTeamCommander(teamId, id));
     }
 
     function validCredits(amount) {
       return amount is int && amount >= 0 && amount <= 1000000000;
     }
 
-    function shareAt(shares, index) {
-      return index < shares.size() ? shares[index] : 0;
-    }
-
     function validDistribution(before, after) {
       let shares = after.shares;
       let treasury = after.treasury;
+      let padded = shares.concat([0, 0, 0, 0, 0, 0, 0, 0]);
       return shares is list && shares.size() == before.pilotIds.size()
         && shares.size() > 0 && shares.size() <= 8
         && validCredits(treasury) && (before.teamId != '' || treasury == 0)
-        && validCredits(shareAt(shares, 0)) && validCredits(shareAt(shares, 1))
-        && validCredits(shareAt(shares, 2)) && validCredits(shareAt(shares, 3))
-        && validCredits(shareAt(shares, 4)) && validCredits(shareAt(shares, 5))
-        && validCredits(shareAt(shares, 6)) && validCredits(shareAt(shares, 7))
-        && treasury + shareAt(shares, 0) + shareAt(shares, 1) + shareAt(shares, 2)
-          + shareAt(shares, 3) + shareAt(shares, 4) + shareAt(shares, 5)
-          + shareAt(shares, 6) + shareAt(shares, 7) == before.amount;
+        && validCredits(padded[0]) && validCredits(padded[1])
+        && validCredits(padded[2]) && validCredits(padded[3])
+        && validCredits(padded[4]) && validCredits(padded[5])
+        && validCredits(padded[6]) && validCredits(padded[7])
+        && treasury + padded[0] + padded[1] + padded[2] + padded[3]
+          + padded[4] + padded[5] + padded[6] + padded[7] == before.amount;
     }
 
     function masterSettlementUpdate(before, after) {
@@ -301,14 +310,15 @@ service cloud.firestore {
         || (pilot().teamId != '' && resource.data.teamId == pilot().teamId)
       ));
       allow create: if enrolled() && playerCanAccept() && requestSettlement(id);
-      allow update: if master() && masterSettlementUpdate(resource.data, request.resource.data);
-      allow update: if enrolled() && representsSettlement(resource.data)
-        && resource.data.status == 'returned' && request.resource.data.status == 'pending'
+      allow update: if resource.data.status in ['pending', 'paid']
+        && master() && masterSettlementUpdate(resource.data, request.resource.data);
+      allow update: if resource.data.status == 'returned' && request.resource.data.status == 'pending'
+        && signedIn() && representsSettlement(resource.data)
         && acceptedForSettlement(resource.data.contractId, resource.data.participantKey)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'requestedAt', 'requestedBy'])
         && request.resource.data.requestedAt == request.time && request.resource.data.requestedBy == pilotId();
-      allow update: if enrolled() && representsSettlement(resource.data)
-        && resource.data.status == 'approved' && request.resource.data.status == 'paid'
+      allow update: if resource.data.status == 'approved' && request.resource.data.status == 'paid'
+        && signedIn() && representsSettlement(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'shares', 'treasury', 'paidAt'])
         && request.resource.data.paidAt == request.time && validDistribution(resource.data, request.resource.data);
     }
