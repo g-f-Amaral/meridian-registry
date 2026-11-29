@@ -171,52 +171,83 @@ service cloud.firestore {
         get(/databases/$(db)/documents/teams/$(pilot().teamId)).data.name;
     }
 
-    function newRegistration() {
-      let before = resource.data.get('registrations', {});
-      let after = request.resource.data.registrations;
-      let key = participantKey();
-      let entry = after[key];
-      let audience = resource.data.get('audience', 'teams');
-      let limit = resource.data.get('capacity', 0);
-      return !before.keys().hasAny([key])
-        && after.diff(before).affectedKeys().hasOnly([key])
-        && (audience == 'both' || audience == (pilot().teamId == '' ? 'solo' : 'teams'))
-        && (resource.data.open == true ? (limit == 0 || after.size() <= limit) : after.size() == 1)
-        && entry.keys().hasOnly(['name', 'callsign', 'at'])
-        && entry.name == participantName() && entry.callsign == pilot().callsign
-        && entry.at == request.time;
+    function contractRegistrations(contract) {
+      let entries = contract.get('registrations', null);
+      return entries == null ? {} : entries;
     }
 
-    function withdrawRegistration(contractId) {
-      let key = participantKey();
-      let before = resource.data.get('registrations', {});
+    function newRegistration(key, profile, name) {
+      let before = contractRegistrations(resource.data);
       let after = request.resource.data.registrations;
-      return !existsAfter(settlementPath(contractId, key))
-        && resource.data.get('open', false) == true
+      let limit = resource.data.get('capacity', null);
+      return !before.keys().hasAny([key])
+        && after.diff(before).affectedKeys().hasOnly([key])
+        && (resource.data.open == true
+          ? (limit == null || limit == 0 || after.size() <= limit) : after.size() == 1)
+        && after.keys().hasAny([key])
+        && after[key].keys().hasOnly(['name', 'callsign', 'at'])
+        && after[key].name == name && after[key].callsign == profile.callsign
+        && after[key].at == request.time;
+    }
+
+    function withdrawRegistration(contractId, key) {
+      let before = contractRegistrations(resource.data);
+      let after = request.resource.data.registrations;
+      return resource.data.get('open', false) == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registrations'])
         && before.keys().hasAny([key]) && !after.keys().hasAny([key])
-        && after.diff(before).affectedKeys().hasOnly([key]);
+        && after.diff(before).affectedKeys().hasOnly([key])
+        && !existsAfter(settlementPath(contractId, key));
+    }
+
+    function emptyContractField(contract, field) {
+      let value = contract.get(field, null);
+      return value == null || value == '';
+    }
+
+    function contractAudienceAllowed(contract, teamId) {
+      let audience = contract.get('audience', null);
+      return audience == 'both' || audience == (teamId == '' ? 'solo' : 'teams')
+        || (audience == null && teamId != '');
+    }
+
+    function acceptsContract(contract, key, profile, name) {
+      let teamId = profile.teamId;
+      let changes = request.resource.data.diff(contract).affectedKeys();
+      return emptyContractField(contract, 'acceptedBy') && emptyContractField(contract, 'financeWinner')
+        && registrationOpen() && contractAudienceAllowed(contract, teamId)
+        && (emptyContractField(contract, 'assignedTeam') || contract.assignedTeam == teamId)
+        && (contract.type != 'Compulsório' || (teamId != '' && contract.get('assignedTeam', '') == teamId))
+        && (
+          (contract.keys().hasAny(['open'])
+            && changes.hasOnly(['registrations'])
+            && newRegistration(key, profile, name))
+          || (!contract.keys().hasAny(['open']) && teamId != ''
+            && contractRegistrations(contract).size() == 0
+            && changes.hasOnly(['acceptedBy', 'acceptedTeam', 'acceptedAt'])
+            && request.resource.data.acceptedBy == profile.callsign
+            && request.resource.data.acceptedTeam == teamId
+            && request.resource.data.acceptedAt == request.time)
+        );
+    }
+
+    function playerContractUpdate(contractId) {
+      let id = get(sessionPath(request.auth.uid)).data.pilotId;
+      let profile = get(/databases/$(db)/documents/pilots/$(id)).data;
+      let teamId = profile.teamId;
+      let team = teamId == '' ? {} : get(/databases/$(db)/documents/teams/$(teamId)).data;
+      let key = teamId == '' ? 'pilot:' + id : 'team:' + teamId;
+      let name = teamId == '' ? profile.callsign : team.name;
+      return !profile.get('archived', false) && !profile.get('npc', false)
+        && (teamId == '' || (team.get('leaderId', team.get('owner', '')) == id
+          && !team.get('archived', false) && !team.get('npc', false)))
+        && (acceptsContract(resource.data, key, profile, name) || withdrawRegistration(contractId, key));
     }
 
     match /contracts/{id} {
-      allow update: if enrolled() && playerCanAccept() && withdrawRegistration(id);
       allow read: if enrolled() || master();
       allow create, update, delete: if master();
-      allow update: if enrolled() && playerCanAccept()
-        && !resource.data.keys().hasAny(['acceptedBy', 'financeWinner'])
-        && registrationOpen()
-        && (resource.data.get('assignedTeam', '') == '' || resource.data.assignedTeam == pilot().teamId)
-        && (resource.data.type != 'Compulsório' || (pilot().teamId != '' && resource.data.assignedTeam == pilot().teamId))
-        && (
-          (resource.data.keys().hasAny(['open'])
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registrations'])
-            && newRegistration())
-          || (!resource.data.keys().hasAny(['open']) && pilot().teamId != ''
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['acceptedBy', 'acceptedTeam', 'acceptedAt'])
-            && request.resource.data.acceptedBy == pilot().callsign
-            && request.resource.data.acceptedTeam == pilot().teamId
-            && request.resource.data.acceptedAt == request.time)
-        );
+      allow update: if signedIn() && playerContractUpdate(id);
     }
 
     function settlementPath(contractId, key) {
@@ -226,11 +257,11 @@ service cloud.firestore {
 
     function acceptedForSettlement(contractId, key) {
       let contract = getAfter(/databases/$(db)/documents/contracts/$(contractId)).data;
-      return contract.get('financeWinner', key) == key
-        && (contract.get('registrations', {}).keys().hasAny([key])
+      return (emptyContractField(contract, 'financeWinner') || contract.financeWinner == key)
+        && (contractRegistrations(contract).keys().hasAny([key])
           || (pilot().teamId == '' && contract.get('acceptedPilot', '') == pilotId())
           || (pilot().teamId != '' && contract.get('acceptedTeam', '') == pilot().teamId
-            && contract.get('acceptedBy', '') != ''));
+            && !emptyContractField(contract, 'acceptedBy')));
     }
 
     function requestSettlement(id) {

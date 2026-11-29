@@ -385,9 +385,17 @@ byId('acceptForm').onsubmit = async event => {
       document.querySelector('[data-contract-tab="' + contractTab + '"]')?.focus();
     }
   } catch (error) {
-    if (activeContract === id) byId('acceptStatus').textContent = error.message === 'unavailable'
-      ? (isWithdrawal ? 'A inscrição já não está disponível.' : 'A oferta já foi atribuída.')
-      : 'O registro não confirmou a operação. Tente novamente.';
+    if (activeContract === id) {
+      const reason = error.code === 'permission-denied'
+        ? 'O Firebase recusou o aceite. Confira a designação, a liderança da equipe e as regras publicadas.'
+        : error.code === 'unavailable'
+          ? 'Não foi possível conectar ao Firebase. Tente novamente.'
+          : 'O registro não confirmou a operação. Tente novamente.';
+      byId('acceptStatus').textContent = error.message === 'unavailable'
+        ? (isWithdrawal ? 'A inscrição já não está disponível.' : 'A oferta já foi atribuída.')
+        : reason + (error.code ? ' (' + error.code + ')' : '');
+    }
+    if (error.code) console.error('Meridian · aceite do contrato:', error.code, error.message);
   } finally {
     acceptButton.disabled = false;
   }
