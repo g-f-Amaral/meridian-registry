@@ -416,7 +416,10 @@ function showError(error) {
 }
 
 function watch(path, callback) {
-  return onSnapshot(collection(db, path), snapshot => callback(snapshot.docs.map(entry => ({...entry.data(), id: entry.id}))), showError);
+  const options = {includeMetadataChanges: path === 'dispatches'};
+  return onSnapshot(collection(db, path), options, snapshot => {
+    callback(snapshot.docs.map(entry => ({...entry.data(), id: entry.id})), snapshot.metadata.fromCache);
+  }, showError);
 }
 
 export function mountMaster(terminal) {
@@ -456,8 +459,8 @@ export function mountMaster(terminal) {
           selectOptions(byId('npcContract'), [['', 'Selecione'], ...contracts.map(contract => [contract.id, contract.title])]);
           renderAssignmentOptions();
         }),
-        watch('dispatches', records => {
-          terminal.dispatches(records);
+        watch('dispatches', (records, fromCache) => {
+          terminal.dispatches(records, fromCache);
           renderEditableRecords(byId('masterBulletins'), 'dispatches', records, editDispatch);
         })
       ];

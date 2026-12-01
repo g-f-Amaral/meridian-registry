@@ -401,6 +401,54 @@ byId('acceptForm').onsubmit = async event => {
   }
 };
 
+let dispatchReadKey;
+let dispatchSeen;
+let dispatchItems = [];
+
+function startDispatchNotifications(account) {
+  dispatchReadKey = 'meridian.dispatches.read.v1:' + account;
+  dispatchSeen = undefined;
+  dispatchItems = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(dispatchReadKey) ?? 'null');
+    if (Array.isArray(stored)) dispatchSeen = new Set(stored.filter(id => typeof id === 'string'));
+  } catch { /* The badge remains usable for this session. */ }
+  refreshDispatchBadge();
+}
+
+function saveDispatchSeen() {
+  if (!dispatchReadKey || !dispatchSeen) return;
+  try { localStorage.setItem(dispatchReadKey, JSON.stringify([...dispatchSeen])); } catch { /* Session state is retained. */ }
+}
+
+function refreshDispatchBadge() {
+  const badge = byId('dispatchUnread');
+  const unread = dispatchSeen ? dispatchItems.filter(item => !dispatchSeen.has(item.id)).length : 0;
+  badge.textContent = String(unread);
+  badge.hidden = unread === 0;
+  const nav = document.querySelector('[data-panel="dispatch"]');
+  nav.setAttribute('aria-label', unread ? 'Transmissões, ' + unread + (unread === 1 ? ' não lida' : ' não lidas') : 'Transmissões');
+}
+
+function markDispatchesRead() {
+  if (!dispatchSeen) return;
+  for (const item of dispatchItems) dispatchSeen.add(item.id);
+  saveDispatchSeen();
+  refreshDispatchBadge();
+}
+
+function receiveDispatchNotifications(items, fromCache = false) {
+  if (!dispatchReadKey) return;
+  dispatchItems = items;
+  if (!dispatchSeen && !fromCache) {
+    // Existing publications precede this feature; the newest one starts unread.
+    dispatchSeen = new Set(items.slice(1).map(item => item.id));
+    saveDispatchSeen();
+  }
+  if (!byId('dispatch').hidden) markDispatchesRead();
+  else refreshDispatchBadge();
+}
+
 for (const button of document.querySelectorAll('[data-panel]')) {
   button.onclick = () => {
     for (const item of document.querySelectorAll('[data-panel]')) {
@@ -408,11 +456,14 @@ for (const button of document.querySelectorAll('[data-panel]')) {
       if (item === button) item.setAttribute('aria-current', 'page');
       else item.removeAttribute('aria-current');
     }
+    if (button.dataset.panel === 'dispatch') markDispatchesRead();
   };
 }
 
-function renderDispatches(items, target = byId('bulletins')) {
-  items.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0));
+function renderDispatches(items, target = byId('bulletins'), fromCache = false) {
+  items.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0)
+    || (b.publishedAt?.nanoseconds ?? 0) - (a.publishedAt?.nanoseconds ?? 0));
+  if (target === byId('bulletins')) receiveDispatchNotifications(items, fromCache);
   target.replaceChildren(...items.map(message => {
     const card = element('article', '', 'transmission');
     const kind = {notice: 'Aviso', news: 'Notícia'}[message.kind];
@@ -522,6 +573,7 @@ byId('directorySearch').addEventListener('input', renderMasterDirectory);
 
 function showMaster() {
   identity = {callsign: 'Amaral', npc: true};
+  startDispatchNotifications('master');
   byId('access').hidden = true;
   byId('playerTerminal').hidden = false;
   byId('pilotLogout').hidden = false;
@@ -584,6 +636,7 @@ async function openTerminal(profile) {
   identity.npc = Boolean(profile.npc || teamRecord?.npc);
   identity.retiredTeam = Boolean(team?.data().archived);
   if (profile.archived) throw new Error('archived-pilot');
+  startDispatchNotifications('pilot:' + identity.id);
   byId('pilotName').textContent = identity.callsign;
   byId('teamName').textContent = teamName;
   byId('rosterTitle').textContent = teamName;
@@ -644,8 +697,8 @@ async function openTerminal(profile) {
         return row;
       }));
     }, reportError)] : []),
-    onSnapshot(collection(db, 'dispatches'), snapshot => {
-      renderDispatches(snapshot.docs.map(entry => entry.data()));
+    onSnapshot(collection(db, 'dispatches'), {includeMetadataChanges: true}, snapshot => {
+      renderDispatches(snapshot.docs.map(entry => ({...entry.data(), id: entry.id})), byId('bulletins'), snapshot.metadata.fromCache);
     }, reportError)
   ];
 }
@@ -929,7 +982,7 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=master-workspace').then(({ mountMaster }) => {
+  import('./master.js?v=dispatch-notifications').then(({ mountMaster }) => {
     mountMaster({
       show(masterDb) {
         showMaster();
@@ -949,8 +1002,8 @@ if (masterMode) {
         renderContracts();
         if (dialog.open) renderDossier();
       },
-      dispatches(records) {
-        renderDispatches(records);
+      dispatches(records, fromCache) {
+        renderDispatches(records, byId('bulletins'), fromCache);
       },
       teams(records, pilots) {
         directoryRecords = {teams: records, pilots};

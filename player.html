@@ -7,9 +7,9 @@
 <title>Meridian — Terminal de pilotos</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
 <link rel="stylesheet" href="styles.css?v=directory-design">
-<link rel="stylesheet" href="player.css?v=contract-risk-clock">
+<link rel="stylesheet" href="player.css?v=dispatch-notifications">
 <script defer src="js/access-feed.js?v=terminal-typing"></script>
-<script type="module" src="js/player.js?v=contract-acceptance-rules"></script>
+<script type="module" src="js/player.js?v=dispatch-notifications"></script>
 </head>
 <body>
 <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
@@ -54,7 +54,7 @@
       <button class="secondary" data-panel="missions" aria-current="page">Contratos</button>
       <button class="secondary" data-panel="team">Minha equipe</button>
       <button class="secondary" data-panel="finance">Financeiro</button>
-      <button class="secondary" data-panel="dispatch">Transmissões</button>
+      <button class="secondary" data-panel="dispatch"><span>Transmissões</span><span id="dispatchUnread" class="dispatch-unread" hidden></span></button>
       <button id="masterNav" class="secondary" data-panel="masterArea" hidden>Área do mestre</button>
     </nav>
     <div class="sidebar-sector"><p id="sessionLabel" class="section-label">Sessão de piloto</p><strong id="pilotName"></strong><div class="pilot-team"><span>Equipe</span><span id="teamName"></span></div></div>
