@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="styles.css?v=directory-design">
 <link rel="stylesheet" href="player.css?v=editorial">
 <script defer src="js/access-feed.js?v=terminal-typing"></script>
-<script type="module" src="js/player.js?v=editorial"></script>
+<script type="module" src="js/player.js?v=manual-publication"></script>
 </head>
 <body>
 <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
@@ -190,6 +190,8 @@
     <button type="button" class="secondary" data-master-page="masterContracts" aria-pressed="true">Publicar contratos</button>
     <button type="button" class="secondary" data-master-page="masterNpcs" aria-pressed="false">NPCs</button>
     <button type="button" class="secondary" data-master-page="masterDispatches" aria-pressed="false">Transmissões</button>
+    <button type="button" class="secondary" data-master-page="masterSaved" aria-pressed="false">Salvos</button>
+    <button type="button" class="secondary" data-master-page="masterArchiveQueue" aria-pressed="false">Para arquivar</button>
   </nav>
 <section id="masterContracts" aria-label="Publicar contratos">
 <div class="master-editor">
@@ -227,8 +229,7 @@
 <label>Anotações privadas do mestre<textarea name="masterNotes" maxlength="12000" rows="4" placeholder="Contexto, complicações, revelações ou preparação…"></textarea></label>
 </fieldset>
 <div class="publication-controls profile-fields">
-  <label>Publicação<select name="publication"><option value="published">Publicar agora</option><option value="draft">Salvar rascunho</option><option value="scheduled">Programar publicação</option></select></label>
-  <label hidden>Data e hora no seu fuso<input name="scheduleAt" type="datetime-local"></label>
+  <label>Publicação<select name="publication"><option value="published">Publicar agora</option><option value="draft">Salvar rascunho</option></select></label>
 </div>
 <div class="publish-actions">
   <button id="publishBack" class="secondary" type="button" hidden>Voltar</button>
@@ -279,8 +280,7 @@
       <label><input type="checkbox" name="headline"> Destacar como manchete</label>
     </fieldset>
     <div class="publication-controls profile-fields">
-  <label>Publicação<select name="publication"><option value="published">Publicar agora</option><option value="draft">Salvar rascunho</option><option value="scheduled">Programar publicação</option></select></label>
-  <label hidden>Data e hora no seu fuso<input name="scheduleAt" type="datetime-local"></label>
+  <label>Publicação<select name="publication"><option value="published">Publicar agora</option><option value="draft">Salvar rascunho</option></select></label>
 </div>
     <button id="dispatchButton">Publicar para os jogadores</button>
     <button id="cancelDispatchEdit" class="secondary" type="button" hidden>Cancelar edição</button>
@@ -288,6 +288,15 @@
   </form>
   <h2>Transmissões registradas</h2>
   <ul id="masterBulletins" class="master-records"></ul>
+</section>
+<section id="masterSaved" hidden>
+  <h2>Salvos e ainda não publicados</h2>
+  <h3>Contratos</h3><ul id="savedContracts" class="master-records"></ul>
+  <h3>Notícias e avisos</h3><ul id="savedDispatches" class="master-records"></ul>
+</section>
+<section id="masterArchiveQueue" hidden>
+  <h2>Contratos pagos para arquivar</h2>
+  <ul id="archiveQueue" class="master-records"></ul>
 </section>
 <dialog id="recordEditor" aria-labelledby="recordTitle">
   <form id="editNpcRecord">

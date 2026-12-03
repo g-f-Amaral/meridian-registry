@@ -13,6 +13,7 @@ const status = byId('status');
 let subscriptions = [];
 let queuedPublications = [];
 let publicDispatches = [];
+let contractSettlements = [];
 let editingContractQueue = false;
 let editingDispatchQueue = false;
 const publishForm = byId('publish');
@@ -165,7 +166,7 @@ function pilotRow(pilot, inherited) {
 function recordActions(path, record, edit) {
   const actions = document.createElement('div');
   actions.className = 'record-actions';
-  const editButton = newButton('Editar', edit);
+  const editButton = newButton(record.queued ? 'Revisar e publicar' : 'Editar', edit);
   const remove = newButton('Apagar', async () => {
     const label = record.title ?? record.name ?? record.callsign;
     const isNpcRecord = path === 'teams' || path === 'pilots';
@@ -208,7 +209,7 @@ function recordActions(path, record, edit) {
       } catch (error) { showError(error); }
     }));
     if (path === 'contracts' && record.autoArchivePaused && !record.archived) {
-      actions.append(newButton('Reativar arquivo automático', async () => {
+      actions.append(newButton('Voltar à fila de arquivo', async () => {
         try {
           await runTransaction(db, async transaction => {
             transaction.update(doc(db, path, record.id), {autoArchivePaused: false});
@@ -285,10 +286,6 @@ function publicationControls(form, existingPublic = false) {
   const choice = form.elements.publication;
   choice.disabled = existingPublic;
   choice.closest('label').hidden = existingPublic;
-  const date = form.elements.scheduleAt;
-  date.disabled = existingPublic || choice.value !== 'scheduled';
-  date.required = !date.disabled;
-  date.closest('label').hidden = date.disabled;
   const button = byId(form === publishForm ? 'publishButton' : 'dispatchButton');
   const action = form === publishForm ? 'Publicar contrato' : 'Publicar para os jogadores';
   button.textContent = existingPublic ? 'Salvar alterações'
@@ -296,12 +293,7 @@ function publicationControls(form, existingPublic = false) {
 }
 
 function publicationPlan(form) {
-  const state = form.elements.publication.value;
-  const date = new Date(form.elements.scheduleAt.value);
-  if (state === 'scheduled' && !(date.getTime() > Date.now())) {
-    throw new Error('Escolha uma data e hora futuras para publicar.');
-  }
-  return {state, scheduledAt: state === 'scheduled' ? Timestamp.fromDate(date) : null};
+  return {state: form.elements.publication.value === 'draft' ? 'draft' : 'published'};
 }
 
 async function savePublication({collectionName, id, queued, plan, payload, notes}) {
@@ -331,8 +323,46 @@ function queuedItems(collectionName) {
 }
 
 function refreshPublicationLists() {
-  publishedContracts.update([...queuedItems('contracts'), ...contracts]);
-  renderEditableRecords(byId('masterBulletins'), 'dispatches', [...queuedItems('dispatches'), ...publicDispatches], editDispatch);
+  publishedContracts.update(contracts);
+  renderEditableRecords(byId('masterBulletins'), 'dispatches', publicDispatches, editDispatch);
+  renderEditableRecords(byId('savedContracts'), 'contracts', queuedItems('contracts'), editContract);
+  renderEditableRecords(byId('savedDispatches'), 'dispatches', queuedItems('dispatches'), editDispatch);
+  renderArchiveQueue();
+}
+
+function readyToArchive(contract, settlements, now) {
+  if (contract.archived || contract.autoArchivePaused) return false;
+  const registrations = Object.keys(contract.registrations ?? {});
+  const legacy = contract.acceptedBy && (contract.acceptedTeam ? 'team:' + contract.acceptedTeam
+    : contract.acceptedPilot && 'pilot:' + contract.acceptedPilot);
+  const keys = contract.financeWinner ? [contract.financeWinner] : [...new Set([...registrations, ...(legacy ? [legacy] : [])])];
+  if (!keys.length) return false;
+  const full = contract.capacity > 0 && registrations.length >= contract.capacity;
+  if (contract.open && !contract.financeWinner && !full && !(contract.closesAt?.toMillis() <= now)) return false;
+  const paid = new Set(settlements.filter(item => item.status === 'paid').map(item => item.participantKey));
+  return keys.every(key => paid.has(key));
+}
+
+function renderArchiveQueue() {
+  const list = byId('archiveQueue');
+  const grouped = new Map();
+  for (const settlement of contractSettlements) {
+    if (!grouped.has(settlement.contractId)) grouped.set(settlement.contractId, []);
+    grouped.get(settlement.contractId).push(settlement);
+  }
+  const ready = contracts.filter(contract => readyToArchive(contract, grouped.get(contract.id) ?? [], Date.now()));
+  list.replaceChildren(...ready.map(contract => {
+    const row = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = contract.title;
+    row.append(title, newButton('Arquivar', async () => {
+      try {
+        await updateDoc(doc(db, 'contracts', contract.id), {archived: true, archivedAt: serverTimestamp()});
+      } catch (error) { showError(error); }
+    }));
+    return row;
+  }));
+  if (!ready.length) list.textContent = 'Nenhum contrato aguardando arquivamento.';
 }
 
 async function editContract(record) {
@@ -342,7 +372,7 @@ async function editContract(record) {
   publishForm.reset();
   editingContract = record.id;
   editingContractQueue = Boolean(record.queued);
-  fillForm(publishForm, {...record, publication: record.state, scheduleAt: record.scheduledAt});
+  fillForm(publishForm, {...record, publication: record.queued ? 'published' : undefined});
   publishForm.elements.masterNotes.value = note.data()?.text ?? '';
   publicationControls(publishForm, !editingContractQueue);
   byId('publishHeading').textContent = 'Editar contrato';
@@ -350,6 +380,7 @@ async function editContract(record) {
   publishStatus.textContent = '';
   publishForm.dispatchEvent(new Event('input'));
   showPublishStep(0);
+  document.querySelector('[data-master-page="masterContracts"]').click();
   publishForm.elements.title.focus();
 }
 
@@ -380,11 +411,12 @@ function editDispatch(record) {
   dispatchForm.reset();
   editingDispatch = record.id;
   editingDispatchQueue = Boolean(record.queued);
-  fillForm(dispatchForm, {...record, publication: record.state, scheduleAt: record.scheduledAt});
+  fillForm(dispatchForm, {...record, publication: record.queued ? 'published' : undefined});
   refreshDispatchForm();
   byId('dispatchHeading').textContent = 'Editar transmissão';
   byId('cancelDispatchEdit').hidden = false;
   byId('dispatchPublishStatus').textContent = '';
+  document.querySelector('[data-master-page="masterDispatches"]').click();
   dispatchForm.elements.title.focus();
 }
 
@@ -574,6 +606,7 @@ export function mountMaster(terminal) {
       subscriptions = [
         watch('teams', records => { teams = records.filter(team => !team.archived); teamsLoaded = true; updateRegistry(); }),
         watch('pilots', records => { pilots = records.filter(pilot => !pilot.archived); pilotsLoaded = true; updateRegistry(); }),
+        watch('settlements', records => { contractSettlements = records; renderArchiveQueue(); }),
         watch('publicationQueue', records => { queuedPublications = records; refreshPublicationLists(); }),
         watch('contractNotes', records => terminal.contractNotes(records)),
         watch('contracts', records => {
@@ -606,6 +639,7 @@ export function mountMaster(terminal) {
         byId(tab.dataset.masterPage).hidden = page !== tab;
         tab.setAttribute('aria-pressed', String(page === tab));
       }
+      if (page.dataset.masterPage === 'masterArchiveQueue') renderArchiveQueue();
     };
   }
 
@@ -615,7 +649,7 @@ export function mountMaster(terminal) {
 }
 
 function readDraft() {
-  const {closesAt, publication, scheduleAt, masterNotes, ...values} = Object.fromEntries(new FormData(publishForm));
+  const {closesAt, publication, masterNotes, ...values} = Object.fromEntries(new FormData(publishForm));
   const deadline = closesAt ? new Date(closesAt) : null;
   return {
     ...values, open: Boolean(values.open), featured: Boolean(values.featured),

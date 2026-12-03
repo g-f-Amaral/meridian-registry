@@ -1081,7 +1081,7 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=editorial').then(({ mountMaster }) => {
+  import('./master.js?v=manual-publication').then(({ mountMaster }) => {
     mountMaster({
       show(masterDb) {
         showMaster();

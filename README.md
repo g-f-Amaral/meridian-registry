@@ -52,15 +52,10 @@ O codinome concede acesso ao perfil de jogo, inclusive à edição e ao aceite. 
 
 A aba **Disponíveis** exibe as ofertas que o piloto ou sua equipe pode aceitar. O botão de aceite fica no rodapé do dossiê. Ao confirmar, o contrato aparece em **Aceitos**, incluindo os contratos exclusivos, compulsórios e inscrições em contratos abertos. Uma oferta aberta continua disponível para os demais participantes enquanto houver vagas. Na visão do mestre, as abas separam os contratos ainda sem aceite dos que já possuem ao menos um aceite.
 
-## Publicações programadas e arquivamento
+## Publicação e arquivamento no plano gratuito
 
-Em **Área do mestre** escolha **Publicar agora**, **Salvar rascunho** ou **Programar publicação**. O horário do formulário usa o fuso do navegador. As anotações do mestre ficam em `contractNotes` e a fila em `publicationQueue`. As duas coleções têm acesso exclusivo do mestre.
+Em **Área do mestre**, use **Salvar rascunho** para guardar um contrato, notícia ou aviso. Volte em **Salvos**, revise e publique quando quiser. A fila e as notas do mestre têm acesso privado.
 
-A rotina `processMeridianPublications` roda a cada minuto. Ela publica a fila e encaminha contratos pagos a **Arquivados** a partir de 12 horas após o último pagamento elegível. Em contratos abertos, espera o fim das inscrições e o pagamento de todos os aceites elegíveis. Em contratos competitivos, considera o vencedor. Desarquivar pelo painel pausa o arquivamento automático. Os pagamentos e estornos seguem disponíveis no Financeiro.
+A aba **Para arquivar** reúne contratos pagos e encerrados, prontos para arquivamento manual. O Financeiro continua disponível para pagamentos e estornos de contratos arquivados.
 
-Para habilitar a rotina, o projeto Firebase precisa do plano Blaze com Cloud Functions e Cloud Scheduler. A partir da pasta do repositório, com Node.js 22:
-
-```powershell
-npm install --prefix functions
-firebase deploy --only functions,hosting,firestore:rules --project meridian-omni
-```
+Para publicar esta versão, use `firebase deploy --only hosting,firestore:rules --project meridian-omni`.
