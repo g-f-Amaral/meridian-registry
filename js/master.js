@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { addDoc, collection, deleteDoc, doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, Timestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, Timestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
 import { pagedRecords } from './record-list.js?v=1';
@@ -11,6 +11,10 @@ const auth = getAuth(app);
 const byId = id => document.getElementById(id);
 const status = byId('status');
 let subscriptions = [];
+let queuedPublications = [];
+let publicDispatches = [];
+let editingContractQueue = false;
+let editingDispatchQueue = false;
 const publishForm = byId('publish');
 const publishSteps = [...publishForm.querySelectorAll('[data-publish-section]')];
 const publishTabs = [...publishForm.querySelectorAll('[data-publish-step]')];
@@ -31,7 +35,8 @@ function showPublishStep(step) {
 function revealInvalidField(controls) {
   const invalid = [...controls].find(control => control.willValidate && !control.validity.valid);
   if (!invalid) return false;
-  showPublishStep(publishSteps.indexOf(invalid.closest('[data-publish-section]')));
+  const section = publishSteps.indexOf(invalid.closest('[data-publish-section]'));
+  if (section >= 0) showPublishStep(section);
   invalid.reportValidity();
   return true;
 }
@@ -39,7 +44,7 @@ function revealInvalidField(controls) {
 for (const [index, tab] of publishTabs.entries()) tab.onclick = () => showPublishStep(index);
 byId('publishBack').onclick = () => { showPublishStep(publishStep - 1); publishTabs[publishStep].focus(); };
 byId('publishNext').onclick = () => {
-  if (revealInvalidField(publishSteps[publishStep].elements)) return;
+  if (publishForm.elements.publication.value !== 'draft' && revealInvalidField(publishSteps[publishStep].elements)) return;
   showPublishStep(publishStep + 1);
   publishTabs[publishStep].focus();
 };
@@ -83,7 +88,7 @@ function renderRegistry() {
 }
 
 function assignmentAvailable(contract, target, solo, id) {
-  if (!contract || !target || target.archived || (solo && target.teamId)) return false;
+  if (!contract || contract.archived || !target || target.archived || (solo && target.teamId)) return false;
   const registrations = contract.registrations ?? {};
   const audience = contract.audience ?? 'teams';
   const key = (solo ? 'pilot:' : 'team:') + id;
@@ -170,7 +175,16 @@ function recordActions(path, record, edit) {
     const reference = doc(db, path, record.id);
     try {
       if (isNpcRecord) await updateDoc(reference, {archived: true});
-      else await deleteDoc(reference);
+      else if (path === 'publicationQueue') {
+        await runTransaction(db, async transaction => {
+          const current = await transaction.get(reference);
+          if (!current.exists()) throw new Error('unavailable');
+          transaction.delete(reference);
+          if (current.data().collectionName === 'contracts') transaction.delete(doc(db, 'contractNotes', record.id));
+        });
+        if (editingContractQueue && editingContract === record.id) resetContractEditor();
+        if (editingDispatchQueue && editingDispatch === record.id) resetDispatchEditor();
+      } else await deleteDoc(reference);
       if (path === 'contracts' && editingContract === record.id) resetContractEditor();
       if (path === 'dispatches' && editingDispatch === record.id) resetDispatchEditor();
       if (path === 'contracts' || path === 'dispatches') {
@@ -183,7 +197,28 @@ function recordActions(path, record, edit) {
       remove.disabled = false;
     }
   });
-  actions.append(editButton, remove);
+  actions.append(editButton);
+  if (path === 'contracts' || path === 'dispatches') {
+    actions.append(newButton(record.archived ? 'Desarquivar' : 'Arquivar', async () => {
+      try {
+        const fields = record.archived
+          ? {archived: false, archivedAt: deleteField(), ...(path === 'contracts' ? {autoArchivePaused: true} : {})}
+          : {archived: true, archivedAt: serverTimestamp()};
+        await updateDoc(doc(db, path, record.id), fields);
+      } catch (error) { showError(error); }
+    }));
+    if (path === 'contracts' && record.autoArchivePaused && !record.archived) {
+      actions.append(newButton('Reativar arquivo automático', async () => {
+        try {
+          await runTransaction(db, async transaction => {
+            transaction.update(doc(db, path, record.id), {autoArchivePaused: false});
+            transaction.set(doc(db, 'archiveChecks', record.id), {dueAt: serverTimestamp()});
+          });
+        } catch (error) { showError(error); }
+      }));
+    }
+  }
+  actions.append(remove);
   return actions;
 }
 
@@ -199,12 +234,16 @@ function newButton(label, action) {
 const publishedContracts = pagedRecords(byId('masterContractsList'), {
   label: 'Buscar contratos por título, contratante ou modalidade',
   listClass: 'master-records',
-  searchText: record => [record.title, record.issuer, record.type].filter(Boolean).join(' '),
+  searchText: record => [record.title, record.issuer, record.type, publicationLabel(record)].filter(Boolean).join(' '),
   renderRow(record) {
     const row = document.createElement('li');
     const title = document.createElement('strong');
-    title.textContent = record.title;
-    row.append(title, recordActions('contracts', record, () => editContract(record)));
+    title.textContent = record.title || 'Sem título';
+    const copy = document.createElement('div');
+    const state = document.createElement('small');
+    state.textContent = publicationLabel(record);
+    copy.append(title, document.createElement('br'), state);
+    row.append(copy, recordActions(record.queued ? 'publicationQueue' : 'contracts', record, () => editContract(record)));
     return row;
   }
 });
@@ -214,7 +253,11 @@ function renderEditableRecords(container, path, records, onEdit) {
     const row = document.createElement('li');
     const title = document.createElement('strong');
     title.textContent = record.title;
-    row.append(title, recordActions(path, record, () => onEdit(record)));
+    const state = document.createElement('small');
+    state.textContent = publicationLabel(record);
+    const copy = document.createElement('div');
+    copy.append(title, document.createElement('br'), state);
+    row.append(copy, recordActions(record.queued ? 'publicationQueue' : path, record, () => onEdit(record)));
     return row;
   }));
   if (!records.length) container.textContent = 'Nenhum registro publicado.';
@@ -232,12 +275,77 @@ function fillForm(form, record) {
   }
 }
 
-function editContract(record) {
+function publicationLabel(record) {
+  if (record.queued) return record.state === 'scheduled'
+    ? 'Programado · ' + (record.scheduledAt?.toDate().toLocaleString('pt-BR') ?? '') : 'Rascunho';
+  return record.archived ? 'Arquivado' : 'Publicado';
+}
+
+function publicationControls(form, existingPublic = false) {
+  const choice = form.elements.publication;
+  choice.disabled = existingPublic;
+  choice.closest('label').hidden = existingPublic;
+  const date = form.elements.scheduleAt;
+  date.disabled = existingPublic || choice.value !== 'scheduled';
+  date.required = !date.disabled;
+  date.closest('label').hidden = date.disabled;
+  const button = byId(form === publishForm ? 'publishButton' : 'dispatchButton');
+  const action = form === publishForm ? 'Publicar contrato' : 'Publicar para os jogadores';
+  button.textContent = existingPublic ? 'Salvar alterações'
+    : ({draft: 'Salvar rascunho', scheduled: 'Programar publicação'}[choice.value] ?? action);
+}
+
+function publicationPlan(form) {
+  const state = form.elements.publication.value;
+  const date = new Date(form.elements.scheduleAt.value);
+  if (state === 'scheduled' && !(date.getTime() > Date.now())) {
+    throw new Error('Escolha uma data e hora futuras para publicar.');
+  }
+  return {state, scheduledAt: state === 'scheduled' ? Timestamp.fromDate(date) : null};
+}
+
+async function savePublication({collectionName, id, queued, plan, payload, notes}) {
+  const reference = id ? doc(db, collectionName, id) : doc(collection(db, collectionName));
+  const queueRef = doc(db, 'publicationQueue', reference.id);
+  await runTransaction(db, async transaction => {
+    if (queued) {
+      const saved = await transaction.get(queueRef);
+      if (!saved.exists() || saved.data().collectionName !== collectionName) {
+        throw new Error('A publicação já saiu da fila. Reabra o registro publicado.');
+      }
+    }
+    if (plan.state === 'published') {
+      transaction.set(reference, {...payload, publishedAt: serverTimestamp()});
+      if (queued) transaction.delete(queueRef);
+    } else {
+      transaction.set(queueRef, {collectionName, state: plan.state, payload,
+        ...(plan.scheduledAt ? {scheduledAt: plan.scheduledAt} : {})});
+    }
+    if (notes !== undefined) transaction.set(doc(db, 'contractNotes', reference.id), {text: notes});
+  });
+}
+
+function queuedItems(collectionName) {
+  return queuedPublications.filter(record => record.collectionName === collectionName)
+    .map(record => ({...record.payload, id: record.id, queued: true, state: record.state, scheduledAt: record.scheduledAt}));
+}
+
+function refreshPublicationLists() {
+  publishedContracts.update([...queuedItems('contracts'), ...contracts]);
+  renderEditableRecords(byId('masterBulletins'), 'dispatches', [...queuedItems('dispatches'), ...publicDispatches], editDispatch);
+}
+
+async function editContract(record) {
+  let note;
+  try { note = await getDoc(doc(db, 'contractNotes', record.id)); }
+  catch (error) { showError(error); return; }
   publishForm.reset();
   editingContract = record.id;
-  fillForm(publishForm, record);
+  editingContractQueue = Boolean(record.queued);
+  fillForm(publishForm, {...record, publication: record.state, scheduleAt: record.scheduledAt});
+  publishForm.elements.masterNotes.value = note.data()?.text ?? '';
+  publicationControls(publishForm, !editingContractQueue);
   byId('publishHeading').textContent = 'Editar contrato';
-  byId('publishButton').textContent = 'Salvar alterações';
   byId('cancelContractEdit').hidden = false;
   publishStatus.textContent = '';
   publishForm.dispatchEvent(new Event('input'));
@@ -247,8 +355,10 @@ function editContract(record) {
 
 function resetContractEditor() {
   editingContract = undefined;
+  editingContractQueue = false;
   showPublishStep(0);
   publishForm.reset();
+  publicationControls(publishForm);
   byId('publishHeading').textContent = 'Publicar contrato';
   byId('publishButton').textContent = 'Publicar contrato';
   byId('cancelContractEdit').hidden = true;
@@ -257,12 +367,22 @@ function resetContractEditor() {
 
 const dispatchForm = byId('publishDispatch');
 
+function refreshDispatchForm() {
+  const news = dispatchForm.elements.kind.value === 'news';
+  byId('editorialFields').hidden = !news;
+  byId('editorialFields').disabled = !news;
+  publicationControls(dispatchForm, Boolean(editingDispatch && !editingDispatchQueue));
+}
+dispatchForm.addEventListener('change', refreshDispatchForm);
+publishForm.addEventListener('change', () => publicationControls(publishForm, Boolean(editingContract && !editingContractQueue)));
+
 function editDispatch(record) {
   dispatchForm.reset();
   editingDispatch = record.id;
-  fillForm(dispatchForm, record);
+  editingDispatchQueue = Boolean(record.queued);
+  fillForm(dispatchForm, {...record, publication: record.state, scheduleAt: record.scheduledAt});
+  refreshDispatchForm();
   byId('dispatchHeading').textContent = 'Editar transmissão';
-  byId('dispatchButton').textContent = 'Salvar alterações';
   byId('cancelDispatchEdit').hidden = false;
   byId('dispatchPublishStatus').textContent = '';
   dispatchForm.elements.title.focus();
@@ -270,7 +390,9 @@ function editDispatch(record) {
 
 function resetDispatchEditor() {
   editingDispatch = undefined;
+  editingDispatchQueue = false;
   dispatchForm.reset();
+  refreshDispatchForm();
   byId('dispatchHeading').textContent = 'Publicar transmissão';
   byId('dispatchButton').textContent = 'Publicar para os jogadores';
   byId('cancelDispatchEdit').hidden = true;
@@ -452,16 +574,19 @@ export function mountMaster(terminal) {
       subscriptions = [
         watch('teams', records => { teams = records.filter(team => !team.archived); teamsLoaded = true; updateRegistry(); }),
         watch('pilots', records => { pilots = records.filter(pilot => !pilot.archived); pilotsLoaded = true; updateRegistry(); }),
+        watch('publicationQueue', records => { queuedPublications = records; refreshPublicationLists(); }),
+        watch('contractNotes', records => terminal.contractNotes(records)),
         watch('contracts', records => {
           contracts = records;
           terminal.contracts(records);
-          publishedContracts.update(records);
+          refreshPublicationLists();
           selectOptions(byId('npcContract'), [['', 'Selecione'], ...contracts.map(contract => [contract.id, contract.title])]);
           renderAssignmentOptions();
         }),
         watch('dispatches', (records, fromCache) => {
           terminal.dispatches(records, fromCache);
-          renderEditableRecords(byId('masterBulletins'), 'dispatches', records, editDispatch);
+          publicDispatches = records;
+          refreshPublicationLists();
         })
       ];
     } catch {
@@ -471,8 +596,7 @@ export function mountMaster(terminal) {
   });
 
   function renderPreview() {
-    const draft = readDraft();
-    terminal.preview(draft);
+    terminal.preview({...readDraft(), masterNotes: publishForm.elements.masterNotes.value});
   }
 
   const pages = [...document.querySelectorAll('[data-master-page]')];
@@ -491,7 +615,7 @@ export function mountMaster(terminal) {
 }
 
 function readDraft() {
-  const {closesAt, ...values} = Object.fromEntries(new FormData(publishForm));
+  const {closesAt, publication, scheduleAt, masterNotes, ...values} = Object.fromEntries(new FormData(publishForm));
   const deadline = closesAt ? new Date(closesAt) : null;
   return {
     ...values, open: Boolean(values.open), featured: Boolean(values.featured),
@@ -503,21 +627,26 @@ function readDraft() {
 byId('publish').onsubmit = async event => {
   event.preventDefault();
   const button = byId('publishButton');
-  if (button.disabled || revealInvalidField(publishForm.elements)) return;
+  if (button.disabled || (publishForm.elements.publication.value !== 'draft' && revealInvalidField(publishForm.elements))) return;
   if (publishStep !== publishSteps.length - 1) {
     showPublishStep(publishSteps.length - 1);
     publishTabs[publishStep].focus();
     return;
   }
   const contract = readDraft();
-  if (contract.type === 'Compulsório' && contract.audience === 'solo') {
+  const notes = publishForm.elements.masterNotes.value.trim();
+  let plan;
+  try { plan = publicationPlan(publishForm); }
+  catch (error) { publishStatus.textContent = error.message; return; }
+  if (plan.state !== 'draft' && contract.type === 'Compulsório' && contract.audience === 'solo') {
     showPublishStep(1);
     publishStatus.textContent = 'Contratos compulsórios são destinados a equipes. Você pode deixar a equipe como Nenhuma.';
     return;
   }
-  if (!editingContract && contract.closesAt && contract.closesAt.toMillis() <= Date.now()) {
+  if ((!editingContract || editingContractQueue) && plan.state !== 'draft' && contract.closesAt
+    && contract.closesAt.toMillis() <= (plan.scheduledAt?.toMillis() ?? Date.now())) {
     showPublishStep(1);
-    publishStatus.textContent = 'Escolha um horário futuro para o encerramento.';
+    publishStatus.textContent = 'O encerramento precisa acontecer depois da publicação.';
     return;
   }
   if (contract.logo && !/^https:\/\//i.test(contract.logo)) {
@@ -527,7 +656,7 @@ byId('publish').onsubmit = async event => {
   }
   button.disabled = true;
   try {
-    if (editingContract) {
+    if (editingContract && !editingContractQueue) {
       const {registrations, ...fields} = contract;
       const ref = doc(db, 'contracts', editingContract);
       await runTransaction(db, async tx => {
@@ -543,13 +672,15 @@ byId('publish').onsubmit = async event => {
           if (open) throw new Error('legacy-acceptance');
           tx.update(ref, legacyFields);
         } else tx.update(ref, fields);
+        tx.set(doc(db, 'contractNotes', editingContract), {text: notes});
+        tx.set(doc(db, 'archiveChecks', editingContract), {dueAt: serverTimestamp()});
       });
       resetContractEditor();
       publishStatus.textContent = 'Contrato atualizado.';
     } else {
-      await addDoc(collection(db, 'contracts'), contract);
+      await savePublication({collectionName: 'contracts', id: editingContract, queued: editingContractQueue, plan, payload: contract, notes});
       resetContractEditor();
-      publishStatus.textContent = 'Contrato publicado.';
+      publishStatus.textContent = {published: 'Contrato publicado.', draft: 'Rascunho salvo.', scheduled: 'Publicação programada.'}[plan.state];
     }
   } catch (error) {
     const messages = {
@@ -629,7 +760,10 @@ byId('publishDispatch').onsubmit = async event => {
   const title = values.title.trim();
   const body = values.body.trim();
   const feedback = byId('dispatchPublishStatus');
-  if (!title || !body) {
+  let plan;
+  try { plan = publicationPlan(form); }
+  catch (error) { feedback.textContent = error.message; return; }
+  if (plan.state !== 'draft' && (!title || !body)) {
     feedback.textContent = 'Preencha o título e a mensagem.';
     return;
   }
@@ -637,18 +771,23 @@ byId('publishDispatch').onsubmit = async event => {
   button.disabled = true;
   feedback.textContent = 'Publicando…';
   try {
-    const fields = {kind: values.kind, title, body, channel: values.channel.trim(), inUniverseDate: values.inUniverseDate.trim()};
-    if (editingDispatch) {
+    const fields = {
+      kind: values.kind, title, body, channel: values.channel.trim(), inUniverseDate: values.inUniverseDate.trim(),
+      category: values.category || '', cover: values.cover?.trim() || '', summary: values.summary?.trim() || '',
+      headline: Boolean(values.headline)
+    };
+    if (fields.cover && !/^https:\/\//i.test(fields.cover)) throw new Error('Use um link HTTPS para a capa.');
+    if (editingDispatch && !editingDispatchQueue) {
       await updateDoc(doc(db, 'dispatches', editingDispatch), fields);
       resetDispatchEditor();
       feedback.textContent = 'Transmissão atualizada.';
     } else {
-      await addDoc(collection(db, 'dispatches'), {...fields, publishedAt: serverTimestamp()});
+      await savePublication({collectionName: 'dispatches', id: editingDispatch, queued: editingDispatchQueue, plan, payload: fields});
       resetDispatchEditor();
-      feedback.textContent = 'Transmissão publicada no mural dos jogadores.';
+      feedback.textContent = {published: 'Transmissão publicada.', draft: 'Rascunho salvo.', scheduled: 'Publicação programada.'}[plan.state];
     }
-  } catch {
-    feedback.textContent = 'A transmissão não foi publicada. Confira sua sessão e tente novamente.';
+  } catch (error) {
+    feedback.textContent = error.code ? 'Não foi possível salvar a transmissão. Confira sua sessão e tente novamente.' : error.message;
   } finally {
     button.disabled = false;
   }

@@ -260,3 +260,26 @@ body:has(> .access-panel:not([hidden])) > .bar { flex-shrink: 0; }
 
 #playerTerminal .sidebar [data-panel="dispatch"] { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .dispatch-unread { display: inline-grid; place-items: center; min-width: 1.55rem; height: 1.55rem; flex-shrink: 0; padding-inline: .25rem; border-radius: 999px; background: var(--accent); color: var(--bg); font: 600 .75rem/1 var(--mono); font-variant-numeric: tabular-nums; }
+
+.dispatch-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .6rem; margin-bottom: 1rem; }
+.dispatch-toolbar .publish-tabs { margin: 0; }
+.dispatch-toolbar .publish-tabs button { display: inline-flex; width: max-content; align-items: center; gap: .5rem; }
+.dispatch-toolbar [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.editorial { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
+.editorial-story { display: grid; min-width: 0; align-content: start; border: 1px solid var(--line); background: var(--panel); }
+.editorial-story > div { padding: clamp(1rem, 3vw, 1.8rem); }
+.editorial-headline { grid-column: 1 / -1; border-top: 3px solid var(--accent); }
+.editorial-story h2 { margin: .35rem 0; }
+.editorial-title { background: none; border: 0; color: var(--text); padding: 0; text-align: left; font: 700 clamp(1.6rem, 3vw, 2.4rem)/1.05 var(--display); }
+.editorial-title:hover { color: var(--accent); }
+.editorial-headline .editorial-title { font-size: clamp(2.2rem, 5vw, 4.4rem); }
+.editorial-story img, #dispatchArticleContent img { width: 100%; object-fit: cover; max-height: 26rem; }
+.editorial-summary { color: var(--muted); }
+.editorial-body, .master-contract-notes p { white-space: pre-wrap; }
+#dispatchArticleContent { margin-top: 1rem; }
+.master-contract-notes { border-left: 2px solid var(--accent); padding: .75rem 1rem; background: var(--panel); }
+.publication-controls { margin-bottom: 1rem; }
+#editorialFields input[type="checkbox"] { display: inline-block; width: auto; }
+
+.editorial-archive { margin-top: 1.75rem; }
+.editorial-archive .editorial-title { font-size: 1.25rem; }

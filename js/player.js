@@ -5,6 +5,7 @@ import {
   deleteDoc, serverTimestamp, updateDoc, where, writeBatch
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
+import { pagedRecords } from './record-list.js?v=1';
 import { mountFinance } from './finance.js?v=settlement-validation';
 
 const byId = id => document.getElementById(id);
@@ -79,7 +80,7 @@ function eligibleContract(contract) {
   if (masterMode || !identity) return false;
   if (!Object.hasOwn(contract, 'open') && !identity.teamId) return false;
   const audience = identity.teamId ? 'teams' : 'solo';
-  return !identity.npc && !identity.retiredTeam && !contract.acceptedBy && !contract.financeWinner && !registrationBlocked(contract)
+  return !contract.archived && !identity.npc && !identity.retiredTeam && !contract.acceptedBy && !contract.financeWinner && !registrationBlocked(contract)
     && (contract.audience === 'both' || (contract.audience ?? 'teams') === audience)
     && (!contract.assignedTeam || contract.assignedTeam === identity.teamId)
     && (!isMandatory(contract) || Boolean(identity.teamId && contract.assignedTeam === identity.teamId));
@@ -114,6 +115,7 @@ function clock(contract, preview = false) {
 }
 
 function status(contract) {
+  if (contract.archived) return 'Arquivado';
   const entries = Object.keys(contract.registrations ?? {});
   if (!masterMode && hasAcceptance(contract)) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
   if (!contract.open && (contract.acceptedBy || entries.length)) return isMandatory(contract) ? 'Ciência confirmada' : 'Aceito';
@@ -138,21 +140,24 @@ function details(entries) {
 }
 
 function renderContracts() {
-  const items = [...contracts.values()];
+  const all = [...contracts.values()];
+  const archived = all.filter(contract => contract.archived);
+  const items = all.filter(contract => !contract.archived);
   const accepted = items.filter(hasAcceptance);
   const available = items.filter(contract => masterMode
     ? !hasAcceptance(contract)
     : !hasAcceptance(contract) && eligibleContract(contract));
-  const visible = contractTab === 'accepted' ? accepted : available;
+  const visible = contractTab === 'archived' ? archived : contractTab === 'accepted' ? accepted : available;
   const featured = contractTab === 'available' ? available.find(contract => contract.featured) : undefined;
   const ordered = featured ? [featured, ...visible.filter(contract => contract !== featured)] : visible;
   byId('openCount').textContent = String(visible.length).padStart(2, '0');
-  byId('openLabel').textContent = contractTab === 'accepted'
+  byId('openLabel').textContent = contractTab === 'archived' ? (visible.length === 1 ? 'Contrato arquivado' : 'Contratos arquivados') : contractTab === 'accepted'
     ? (visible.length === 1 ? 'Contrato aceito' : 'Contratos aceitos')
     : (visible.length === 1 ? 'Contrato disponível' : 'Contratos disponíveis');
   byId('availableCount').textContent = String(available.length);
   byId('acceptedCount').textContent = String(accepted.length);
-  byId('missionStatus').textContent = visible.length ? '' : (contractTab === 'accepted'
+  byId('archivedCount').textContent = String(archived.length);
+  byId('missionStatus').textContent = visible.length ? '' : (contractTab === 'archived' ? 'Nenhum contrato arquivado.' : contractTab === 'accepted'
     ? 'Nenhum contrato aceito neste setor.'
     : 'Nenhum contrato disponível neste setor.');
   byId('contracts').replaceChildren(...ordered.map(contract => {
@@ -225,7 +230,7 @@ function renderDossier() {
   const action = byId('dossierPrimary');
   const settlement = !masterMode && hasAcceptance(contract) ? finance?.settlementFor(contract.id) : undefined;
   const withdrawal = !masterMode && identity && !identity.npc && !identity.retiredTeam && !settlement
-    && contract.open && Object.hasOwn(contract.registrations ?? {}, registrationKey());
+    && !contract.archived && contract.open && Object.hasOwn(contract.registrations ?? {}, registrationKey());
   const allowed = canRepresent();
   const button = byId('dossierPrimaryButton');
   const note = byId('dossierActionNote');
@@ -310,6 +315,12 @@ function buildDossier(contract, preview) {
     const ownTeam = contract.acceptedTeam === identity.teamId;
     sidebar.append(element('p', ownTeam ? receipt + ' / ' + byId('teamName').textContent : receipt, 'dossier-receipt'));
     if (!preview) confirmation.hidden = true;
+  }
+  const notes = masterMode ? (preview ? contract.masterNotes : masterContractNotes.get(contract.id)) : '';
+  if (notes?.trim()) {
+    const privateNotes = element('section', '', 'master-contract-notes');
+    privateNotes.append(element('h3', 'Anotações privadas do mestre', 'section-label'), element('p', notes));
+    copy.append(privateNotes);
   }
   columns.append(copy, sidebar);
   card.append(columns);
@@ -401,6 +412,8 @@ byId('acceptForm').onsubmit = async event => {
   }
 };
 
+let selectedDispatchKind;
+let masterContractNotes = new Map();
 let dispatchReadKey;
 let dispatchSeen;
 let dispatchItems = [];
@@ -426,13 +439,23 @@ function refreshDispatchBadge() {
   const unread = dispatchSeen ? dispatchItems.filter(item => !dispatchSeen.has(item.id)).length : 0;
   badge.textContent = String(unread);
   badge.hidden = unread === 0;
+  for (const kind of ['news', 'notice']) {
+    const count = dispatchSeen ? dispatchItems.filter(item => dispatchKind(item) === kind && !dispatchSeen.has(item.id)).length : 0;
+    const sectionBadge = byId(kind + 'Unread');
+    sectionBadge.textContent = String(count);
+    sectionBadge.hidden = count === 0;
+  }
   const nav = document.querySelector('[data-panel="dispatch"]');
   nav.setAttribute('aria-label', unread ? 'Transmissões, ' + unread + (unread === 1 ? ' não lida' : ' não lidas') : 'Transmissões');
 }
 
-function markDispatchesRead() {
+function dispatchKind(item) { return item.kind === 'news' ? 'news' : 'notice'; }
+
+function markDispatchesRead(kind) {
   if (!dispatchSeen) return;
-  for (const item of dispatchItems) dispatchSeen.add(item.id);
+  for (const item of dispatchItems) {
+    if (!kind || dispatchKind(item) === kind) dispatchSeen.add(item.id);
+  }
   saveDispatchSeen();
   refreshDispatchBadge();
 }
@@ -445,7 +468,7 @@ function receiveDispatchNotifications(items, fromCache = false) {
     dispatchSeen = new Set(items.slice(1).map(item => item.id));
     saveDispatchSeen();
   }
-  if (!byId('dispatch').hidden) markDispatchesRead();
+  if (!byId('dispatch').hidden && selectedDispatchKind) markDispatchesRead(selectedDispatchKind);
   else refreshDispatchBadge();
 }
 
@@ -456,14 +479,90 @@ for (const button of document.querySelectorAll('[data-panel]')) {
       if (item === button) item.setAttribute('aria-current', 'page');
       else item.removeAttribute('aria-current');
     }
-    if (button.dataset.panel === 'dispatch') markDispatchesRead();
+    if (button.dataset.panel === 'dispatch') showDispatchSection();
   };
 }
 
+function showDispatchSection(kind) {
+  selectedDispatchKind = kind;
+  byId('dispatchChoose').hidden = Boolean(kind);
+  byId('bulletins').hidden = kind !== 'notice';
+  byId('newsSection').hidden = kind !== 'news';
+  for (const button of document.querySelectorAll('[data-dispatch-kind]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.dispatchKind === kind));
+  }
+  if (kind) markDispatchesRead(kind);
+}
+
+for (const button of document.querySelectorAll('[data-dispatch-kind]')) {
+  button.onclick = () => showDispatchSection(button.dataset.dispatchKind);
+}
+byId('markDispatchesRead').onclick = () => markDispatchesRead();
+byId('closeDispatchArticle').onclick = () => byId('dispatchArticle').close();
+
+function openDispatchArticle(item) {
+  const reader = byId('dispatchArticleContent');
+  const heading = element('h2', item.title);
+  heading.id = 'dispatchArticleTitle';
+  const cover = publicImage(item.cover, '');
+  reader.replaceChildren(element('p', [item.category, item.channel, item.inUniverseDate].filter(Boolean).join(' · '), 'section-label'), heading);
+  if (cover) reader.append(cover);
+  if (item.summary) reader.append(element('p', item.summary, 'editorial-summary'));
+  reader.append(element('p', item.body, 'editorial-body'));
+  byId('dispatchArticle').showModal();
+}
+
+function editorialLink(item) {
+  const button = element('button', item.title, 'editorial-title');
+  button.type = 'button';
+  button.onclick = () => openDispatchArticle(item);
+  return button;
+}
+
+const editorialArchive = pagedRecords(byId('editorialArchive'), {
+  label: 'Buscar por título, editoria ou canal',
+  listClass: 'master-records',
+  searchText: item => [item.title, item.category, item.channel, item.summary].filter(Boolean).join(' '),
+  renderRow(item) {
+    const row = element('li');
+    row.append(editorialLink(item));
+    if (item.category) row.append(element('span', item.category, 'section-label'));
+    return row;
+  },
+});
+
+function renderEditorial(news) {
+  const editorial = byId('editorial');
+  editorialArchive.update(news);
+  if (!news.length) {
+    editorial.textContent = 'Nenhuma notícia publicada.';
+    return;
+  }
+  const headline = news.find(item => item.headline) ?? news[0];
+  const articles = [headline, ...news.filter(item => item !== headline).slice(0, 3)];
+  editorial.replaceChildren(...articles.map(item => {
+    const card = element('article', '', item === headline ? 'editorial-story editorial-headline' : 'editorial-story');
+    const image = publicImage(item.cover, '');
+    if (image) card.append(image);
+    const copy = element('div');
+    const heading = element('h2');
+    heading.append(editorialLink(item));
+    copy.append(element('p', [item.category || 'Geral', item === headline && 'Manchete'].filter(Boolean).join(' · '), 'section-label'), heading);
+    if (item.summary) copy.append(element('p', item.summary, 'editorial-summary'));
+    card.append(copy);
+    return card;
+  }));
+}
+
 function renderDispatches(items, target = byId('bulletins'), fromCache = false) {
+  items = items.filter(item => !item.archived);
   items.sort((a, b) => (b.publishedAt?.seconds ?? 0) - (a.publishedAt?.seconds ?? 0)
     || (b.publishedAt?.nanoseconds ?? 0) - (a.publishedAt?.nanoseconds ?? 0));
-  if (target === byId('bulletins')) receiveDispatchNotifications(items, fromCache);
+  if (target === byId('bulletins')) {
+    receiveDispatchNotifications(items, fromCache);
+    renderEditorial(items.filter(item => dispatchKind(item) === 'news'));
+    items = items.filter(item => dispatchKind(item) === 'notice');
+  }
   target.replaceChildren(...items.map(message => {
     const card = element('article', '', 'transmission');
     const kind = {notice: 'Aviso', news: 'Notícia'}[message.kind];
@@ -982,7 +1081,7 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=dispatch-notifications').then(({ mountMaster }) => {
+  import('./master.js?v=editorial').then(({ mountMaster }) => {
     mountMaster({
       show(masterDb) {
         showMaster();
@@ -1000,6 +1099,10 @@ if (masterMode) {
       contracts(records) {
         contracts = new Map(records.map(record => [record.id, record]));
         renderContracts();
+        if (dialog.open) renderDossier();
+      },
+      contractNotes(records) {
+        masterContractNotes = new Map(records.map(record => [record.id, record.text]));
         if (dialog.open) renderDossier();
       },
       dispatches(records, fromCache) {

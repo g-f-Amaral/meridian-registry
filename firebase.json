@@ -13,7 +13,8 @@
       "index.html",
       "js/app.js",
       "js/storage.js",
-      "js/contracts-view.js"
+      "js/contracts-view.js",
+      "functions/**"
     ],
     "redirects": [
       {
@@ -42,5 +43,9 @@
         ]
       }
     ]
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22"
   }
 }

@@ -148,6 +148,10 @@ service cloud.firestore {
         && getAfter(profilePath()).data.teamId == teamId;
     }
 
+    match /publicationQueue/{id} { allow read, write: if master(); }
+    match /contractNotes/{id} { allow read, write: if master(); }
+    match /archiveChecks/{id} { allow read, write: if master(); }
+
     match /dispatches/{id} {
       allow read: if enrolled() || master();
       allow create, update, delete: if master();
@@ -193,7 +197,7 @@ service cloud.firestore {
     function withdrawRegistration(contractId, key) {
       let before = contractRegistrations(resource.data);
       let after = request.resource.data.registrations;
-      return resource.data.get('open', false) == true
+      return !resource.data.get('archived', false) && resource.data.get('open', false) == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registrations'])
         && before.keys().hasAny([key]) && !after.keys().hasAny([key])
         && after.diff(before).affectedKeys().hasOnly([key])
@@ -214,7 +218,7 @@ service cloud.firestore {
     function acceptsContract(contract, key, profile, name) {
       let teamId = profile.teamId;
       let changes = request.resource.data.diff(contract).affectedKeys();
-      return emptyContractField(contract, 'acceptedBy') && emptyContractField(contract, 'financeWinner')
+      return !contract.get('archived', false) && emptyContractField(contract, 'acceptedBy') && emptyContractField(contract, 'financeWinner')
         && registrationOpen() && contractAudienceAllowed(contract, teamId)
         && (emptyContractField(contract, 'assignedTeam') || contract.assignedTeam == teamId)
         && (contract.type != 'Compulsório' || (teamId != '' && contract.get('assignedTeam', '') == teamId))

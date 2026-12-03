@@ -7,9 +7,9 @@
 <title>Meridian — Terminal de pilotos</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
 <link rel="stylesheet" href="styles.css?v=directory-design">
-<link rel="stylesheet" href="player.css?v=dispatch-notifications">
+<link rel="stylesheet" href="player.css?v=editorial">
 <script defer src="js/access-feed.js?v=terminal-typing"></script>
-<script type="module" src="js/player.js?v=dispatch-notifications"></script>
+<script type="module" src="js/player.js?v=editorial"></script>
 </head>
 <body>
 <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
@@ -69,6 +69,7 @@
       <nav class="contract-tabs" aria-label="Filtrar contratos">
         <button type="button" class="secondary" data-contract-tab="available" aria-pressed="true">Disponíveis <span id="availableCount">0</span></button>
         <button type="button" class="secondary" data-contract-tab="accepted" aria-pressed="false">Aceitos <span id="acceptedCount">0</span></button>
+        <button type="button" class="secondary" data-contract-tab="archived" aria-pressed="false">Arquivados <span id="archivedCount">0</span></button>
       </nav>
       <p id="missionStatus" role="status"></p>
       <div id="contracts"></div>
@@ -126,7 +127,26 @@
     </section>
     <section id="dispatch" hidden>
       <p class="section-label">Terminal / Omninet</p><h1>Transmissões</h1>
-      <div id="bulletins"></div>
+      <div class="dispatch-toolbar">
+        <nav class="publish-tabs" aria-label="Seções de transmissões">
+          <button type="button" class="secondary" data-dispatch-kind="news" aria-pressed="false">Notícias <span id="newsUnread" class="dispatch-unread" hidden></span></button>
+          <button type="button" class="secondary" data-dispatch-kind="notice" aria-pressed="false">Avisos <span id="noticeUnread" class="dispatch-unread" hidden></span></button>
+        </nav>
+        <button class="secondary" type="button" id="markDispatchesRead">Marcar tudo como lido</button>
+      </div>
+      <p id="dispatchChoose">Escolha Notícias ou Avisos.</p>
+      <div id="newsSection" hidden>
+        <div id="editorial" class="editorial"></div>
+        <section class="editorial-archive">
+          <h2>Arquivo de notícias</h2>
+          <div id="editorialArchive"></div>
+        </section>
+      </div>
+      <div id="bulletins" hidden></div>
+      <dialog id="dispatchArticle" class="finance-editor" aria-labelledby="dispatchArticleTitle">
+        <button class="secondary" type="button" id="closeDispatchArticle">Voltar às notícias</button>
+        <article id="dispatchArticleContent"></article>
+      </dialog>
     </section>
     <section id="finance" hidden aria-labelledby="financeTitle">
       <div class="master-page-heading">
@@ -204,7 +224,12 @@
 </div>
 <label>Resumo da situação<input name="situationTitle"></label>
 <label>Situação<textarea name="situation"></textarea></label><label>Objetivos<textarea name="brief" required placeholder="Um por linha"></textarea></label>
+<label>Anotações privadas do mestre<textarea name="masterNotes" maxlength="12000" rows="4" placeholder="Contexto, complicações, revelações ou preparação…"></textarea></label>
 </fieldset>
+<div class="publication-controls profile-fields">
+  <label>Publicação<select name="publication"><option value="published">Publicar agora</option><option value="draft">Salvar rascunho</option><option value="scheduled">Programar publicação</option></select></label>
+  <label hidden>Data e hora no seu fuso<input name="scheduleAt" type="datetime-local"></label>
+</div>
 <div class="publish-actions">
   <button id="publishBack" class="secondary" type="button" hidden>Voltar</button>
   <button id="publishNext" type="button">Continuar</button>
@@ -217,7 +242,7 @@
 <h2 id="previewHeading">Prévia do dossiê</h2><div id="masterPreview"></div>
 </section>
 </div>
-<section class="published-contracts"><h2>Contratos publicados</h2><div id="masterContractsList"></div></section>
+<section class="published-contracts"><h2>Contratos</h2><div id="masterContractsList"></div></section>
 </section>
 <section id="masterNpcs" aria-label="NPCs" hidden>
 <form id="npc" class="pilot-profile">
@@ -236,7 +261,7 @@
 
 </section>
 <section id="masterDispatches" aria-label="Transmissões" hidden>
-  <form id="publishDispatch" class="pilot-profile">
+  <form id="publishDispatch" class="pilot-profile" novalidate>
     <h2 id="dispatchHeading">Publicar transmissão</h2>
     <div class="profile-fields">
       <label>Tipo<select name="kind"><option value="notice">Aviso</option><option value="news">Notícia</option></select></label>
@@ -245,11 +270,23 @@
     </div>
     <label>Título<input name="title" required maxlength="150"></label>
     <label>Mensagem<textarea name="body" required maxlength="12000" rows="6"></textarea></label>
+    <fieldset id="editorialFields" hidden><legend>Editorial</legend>
+      <div class="profile-fields">
+        <label>Editoria<select name="category"><option>Política</option><option>Defesa</option><option>Sociedade</option><option>Tecnologia</option><option>Indústria</option><option>Geral</option></select></label>
+        <label>Imagem de capa<input name="cover" type="url" placeholder="https://…"></label>
+      </div>
+      <label>Linha fina<input name="summary" maxlength="240"></label>
+      <label><input type="checkbox" name="headline"> Destacar como manchete</label>
+    </fieldset>
+    <div class="publication-controls profile-fields">
+  <label>Publicação<select name="publication"><option value="published">Publicar agora</option><option value="draft">Salvar rascunho</option><option value="scheduled">Programar publicação</option></select></label>
+  <label hidden>Data e hora no seu fuso<input name="scheduleAt" type="datetime-local"></label>
+</div>
     <button id="dispatchButton">Publicar para os jogadores</button>
     <button id="cancelDispatchEdit" class="secondary" type="button" hidden>Cancelar edição</button>
     <p id="dispatchPublishStatus" role="status"></p>
   </form>
-  <h2>Transmissões publicadas</h2>
+  <h2>Transmissões registradas</h2>
   <ul id="masterBulletins" class="master-records"></ul>
 </section>
 <dialog id="recordEditor" aria-labelledby="recordTitle">
