@@ -322,11 +322,44 @@ function queuedItems(collectionName) {
     .map(record => ({...record.payload, id: record.id, queued: true, state: record.state, scheduledAt: record.scheduledAt}));
 }
 
+function renderSavedRecords(id, records, edit, emptyMessage) {
+  byId(id + 'Count').textContent = String(records.length);
+  const list = byId(id);
+  const rows = records.map(record => {
+    const row = document.createElement('li');
+    row.className = 'contract-summary';
+    const copy = document.createElement('div');
+    const title = document.createElement('h2');
+    title.textContent = record.title?.trim() || 'Sem título';
+    const note = document.createElement('p');
+    note.className = 'section-label';
+    const kind = record.kind === 'news' ? 'Notícia' : record.kind === 'notice' ? 'Aviso' : 'Contrato';
+    note.textContent = kind + ' · ' + publicationLabel(record);
+    copy.append(note, title);
+    const detail = record.issuer || record.channel;
+    if (detail) {
+      const description = document.createElement('p');
+      description.className = 'editorial-summary';
+      description.textContent = detail;
+      copy.append(description);
+    }
+    row.append(copy, recordActions('publicationQueue', record, () => edit(record)));
+    return row;
+  });
+  if (!rows.length) {
+    const empty = document.createElement('li');
+    empty.className = 'saved-empty';
+    empty.textContent = emptyMessage;
+    rows.push(empty);
+  }
+  list.replaceChildren(...rows);
+}
+
 function refreshPublicationLists() {
   publishedContracts.update(contracts);
   renderEditableRecords(byId('masterBulletins'), 'dispatches', publicDispatches, editDispatch);
-  renderEditableRecords(byId('savedContracts'), 'contracts', queuedItems('contracts'), editContract);
-  renderEditableRecords(byId('savedDispatches'), 'dispatches', queuedItems('dispatches'), editDispatch);
+  renderSavedRecords('savedContracts', queuedItems('contracts'), editContract, 'Nenhum contrato salvo.');
+  renderSavedRecords('savedDispatches', queuedItems('dispatches'), editDispatch, 'Nenhuma notícia ou aviso salvo.');
   renderArchiveQueue();
 }
 

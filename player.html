@@ -7,9 +7,9 @@
 <title>Meridian — Terminal de pilotos</title>
 <link rel="icon" type="image/svg+xml" sizes="any" href="assets/meridian-mark.svg">
 <link rel="stylesheet" href="styles.css?v=directory-design">
-<link rel="stylesheet" href="player.css?v=editorial">
+<link rel="stylesheet" href="player.css?v=editorial-reader">
 <script defer src="js/access-feed.js?v=terminal-typing"></script>
-<script type="module" src="js/player.js?v=manual-publication"></script>
+<script type="module" src="js/player.js?v=editorial-reader"></script>
 </head>
 <body>
 <header class="bar"><img class="brand-mark" src="assets/meridian-mark.svg" width="52" height="44" alt="">
@@ -126,25 +126,24 @@
       </form>
     </section>
     <section id="dispatch" hidden>
-      <p class="section-label">Terminal / Omninet</p><h1>Transmissões</h1>
+      <div class="board-heading"><div><p class="section-label">Terminal / Omninet</p><h1>Transmissões</h1></div></div>
       <div class="dispatch-toolbar">
-        <nav class="publish-tabs" aria-label="Seções de transmissões">
-          <button type="button" class="secondary" data-dispatch-kind="news" aria-pressed="false">Notícias <span id="newsUnread" class="dispatch-unread" hidden></span></button>
+        <nav class="contract-tabs" aria-label="Seções de transmissões">
+          <button type="button" class="secondary" data-dispatch-kind="news" aria-pressed="true">Notícias <span id="newsUnread" class="dispatch-unread" hidden></span></button>
           <button type="button" class="secondary" data-dispatch-kind="notice" aria-pressed="false">Avisos <span id="noticeUnread" class="dispatch-unread" hidden></span></button>
         </nav>
         <button class="secondary" type="button" id="markDispatchesRead">Marcar tudo como lido</button>
       </div>
-      <p id="dispatchChoose">Escolha Notícias ou Avisos.</p>
-      <div id="newsSection" hidden>
+      <div id="newsSection">
         <div id="editorial" class="editorial"></div>
-        <section class="editorial-archive">
+        <section id="editorialArchiveSection" class="editorial-archive" hidden>
           <h2>Arquivo de notícias</h2>
           <div id="editorialArchive"></div>
         </section>
       </div>
       <div id="bulletins" hidden></div>
-      <dialog id="dispatchArticle" class="finance-editor" aria-labelledby="dispatchArticleTitle">
-        <button class="secondary" type="button" id="closeDispatchArticle">Voltar às notícias</button>
+      <dialog id="dispatchArticle" class="editorial-reader" aria-labelledby="dispatchArticleTitle">
+        <div class="editorial-reader-toolbar"><button class="secondary" type="button" id="closeDispatchArticle">← Voltar às notícias</button></div>
         <article id="dispatchArticleContent"></article>
       </dialog>
     </section>
@@ -227,10 +226,10 @@
 <label>Resumo da situação<input name="situationTitle"></label>
 <label>Situação<textarea name="situation"></textarea></label><label>Objetivos<textarea name="brief" required placeholder="Um por linha"></textarea></label>
 <label>Anotações privadas do mestre<textarea name="masterNotes" maxlength="12000" rows="4" placeholder="Contexto, complicações, revelações ou preparação…"></textarea></label>
-</fieldset>
 <div class="publication-controls profile-fields">
   <label>Publicação<select name="publication"><option value="published">Publicar agora</option><option value="draft">Salvar rascunho</option></select></label>
 </div>
+</fieldset>
 <div class="publish-actions">
   <button id="publishBack" class="secondary" type="button" hidden>Voltar</button>
   <button id="publishNext" type="button">Continuar</button>
@@ -290,9 +289,15 @@
   <ul id="masterBulletins" class="master-records"></ul>
 </section>
 <section id="masterSaved" hidden>
-  <h2>Salvos e ainda não publicados</h2>
-  <h3>Contratos</h3><ul id="savedContracts" class="master-records"></ul>
-  <h3>Notícias e avisos</h3><ul id="savedDispatches" class="master-records"></ul>
+  <div class="board-heading"><div><p class="section-label">Área do mestre</p><h2>Salvos</h2></div></div>
+  <section class="saved-section" aria-labelledby="savedContractsHeading">
+    <h3 id="savedContractsHeading">Contratos <span id="savedContractsCount" class="saved-count">0</span></h3>
+    <ul id="savedContracts" class="saved-records"></ul>
+  </section>
+  <section class="saved-section" aria-labelledby="savedDispatchesHeading">
+    <h3 id="savedDispatchesHeading">Notícias e avisos <span id="savedDispatchesCount" class="saved-count">0</span></h3>
+    <ul id="savedDispatches" class="saved-records"></ul>
+  </section>
 </section>
 <section id="masterArchiveQueue" hidden>
   <h2>Contratos pagos para arquivar</h2>

@@ -412,7 +412,8 @@ byId('acceptForm').onsubmit = async event => {
   }
 };
 
-let selectedDispatchKind;
+let selectedDispatchKind = 'news';
+let viewingDispatchKind;
 let masterContractNotes = new Map();
 let dispatchReadKey;
 let dispatchSeen;
@@ -468,7 +469,7 @@ function receiveDispatchNotifications(items, fromCache = false) {
     dispatchSeen = new Set(items.slice(1).map(item => item.id));
     saveDispatchSeen();
   }
-  if (!byId('dispatch').hidden && selectedDispatchKind) markDispatchesRead(selectedDispatchKind);
+  if (!byId('dispatch').hidden && viewingDispatchKind) markDispatchesRead(viewingDispatchKind);
   else refreshDispatchBadge();
 }
 
@@ -479,19 +480,20 @@ for (const button of document.querySelectorAll('[data-panel]')) {
       if (item === button) item.setAttribute('aria-current', 'page');
       else item.removeAttribute('aria-current');
     }
-    if (button.dataset.panel === 'dispatch') showDispatchSection();
+    viewingDispatchKind = undefined;
+    if (button.dataset.panel === 'dispatch') showDispatchSection(selectedDispatchKind, false);
   };
 }
 
-function showDispatchSection(kind) {
+function showDispatchSection(kind, markRead = true) {
   selectedDispatchKind = kind;
-  byId('dispatchChoose').hidden = Boolean(kind);
+  viewingDispatchKind = markRead ? kind : undefined;
   byId('bulletins').hidden = kind !== 'notice';
   byId('newsSection').hidden = kind !== 'news';
   for (const button of document.querySelectorAll('[data-dispatch-kind]')) {
     button.setAttribute('aria-pressed', String(button.dataset.dispatchKind === kind));
   }
-  if (kind) markDispatchesRead(kind);
+  if (markRead) markDispatchesRead(kind);
 }
 
 for (const button of document.querySelectorAll('[data-dispatch-kind]')) {
@@ -500,58 +502,85 @@ for (const button of document.querySelectorAll('[data-dispatch-kind]')) {
 byId('markDispatchesRead').onclick = () => markDispatchesRead();
 byId('closeDispatchArticle').onclick = () => byId('dispatchArticle').close();
 
-function openDispatchArticle(item) {
-  const reader = byId('dispatchArticleContent');
-  const heading = element('h2', item.title);
-  heading.id = 'dispatchArticleTitle';
-  const cover = publicImage(item.cover, '');
-  reader.replaceChildren(element('p', [item.category, item.channel, item.inUniverseDate].filter(Boolean).join(' · '), 'section-label'), heading);
-  if (cover) reader.append(cover);
-  if (item.summary) reader.append(element('p', item.summary, 'editorial-summary'));
-  reader.append(element('p', item.body, 'editorial-body'));
-  byId('dispatchArticle').showModal();
+function editorialParagraphs(body) {
+  return String(body ?? '').trim().split(/\r?\n\s*\r?\n/).filter(Boolean);
 }
 
-function editorialLink(item) {
-  const button = element('button', item.title, 'editorial-title');
+function editorialExcerpt(item) {
+  if (item.summary?.trim()) return item.summary.trim();
+  const lead = editorialParagraphs(item.body)[0]?.replace(/\s+/g, ' ') ?? '';
+  return lead.length <= 210 ? lead : lead.slice(0, 207).replace(/\s+\S*$/, '') + '…';
+}
+
+function openDispatchArticle(item) {
+  const reader = byId('dispatchArticleContent');
+  const masthead = element('header', '', 'editorial-masthead');
+  masthead.append(element('p', item.channel || 'Transmissões Meridian', 'editorial-publication'));
+  const metadata = [item.category || 'Geral', item.inUniverseDate].filter(Boolean).join(' · ');
+  const storyHeading = element('header', '', 'editorial-article-heading');
+  const heading = element('h2', item.title);
+  heading.id = 'dispatchArticleTitle';
+  storyHeading.append(element('p', metadata, 'section-label'), heading);
+  if (item.summary?.trim()) storyHeading.append(element('p', item.summary.trim(), 'editorial-deck'));
+  const cover = publicImage(item.cover, '');
+  const body = element('div', '', 'editorial-body');
+  body.append(...editorialParagraphs(item.body).map(paragraph => element('p', paragraph)));
+  reader.replaceChildren(masthead, storyHeading);
+  if (cover) {
+    const figure = element('figure', '', 'editorial-cover');
+    figure.append(cover);
+    reader.append(figure);
+  }
+  reader.append(body);
+  const dialog = byId('dispatchArticle');
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function editorialCard(item, featured = false) {
+  const card = element('article', '', featured ? 'contract-summary featured editorial-card' : 'contract-summary editorial-card');
+  const copy = element('div', '', 'editorial-card-copy');
+  const category = [item.category || 'Geral', featured && 'Manchete'].filter(Boolean).join(' · ');
+  copy.append(element('p', category, 'section-label'), element('h2', item.title));
+  const excerpt = editorialExcerpt(item);
+  if (excerpt) copy.append(element('p', excerpt, 'editorial-summary'));
+  const side = element('div', '', 'summary-side editorial-card-side');
+  const image = publicImage(item.cover, '');
+  if (image) side.append(image);
+  const metadata = [item.channel, item.inUniverseDate].filter(Boolean).join(' · ');
+  if (metadata) side.append(element('p', metadata, 'editorial-card-meta'));
+  const button = element('button', 'Ler matéria ↗', 'secondary');
   button.type = 'button';
+  button.setAttribute('aria-label', 'Ler matéria: ' + item.title);
   button.onclick = () => openDispatchArticle(item);
-  return button;
+  side.append(button);
+  card.append(copy, side);
+  return card;
 }
 
 const editorialArchive = pagedRecords(byId('editorialArchive'), {
   label: 'Buscar por título, editoria ou canal',
-  listClass: 'master-records',
+  listClass: 'editorial-archive-grid',
   searchText: item => [item.title, item.category, item.channel, item.summary].filter(Boolean).join(' '),
   renderRow(item) {
     const row = element('li');
-    row.append(editorialLink(item));
-    if (item.category) row.append(element('span', item.category, 'section-label'));
+    row.append(editorialCard(item));
     return row;
   },
 });
 
 function renderEditorial(news) {
   const editorial = byId('editorial');
-  editorialArchive.update(news);
-  if (!news.length) {
-    editorial.textContent = 'Nenhuma notícia publicada.';
+  const headline = news.find(item => item.headline) ?? news[0];
+  const otherNews = news.filter(item => item !== headline);
+  const older = otherNews.slice(3);
+  editorialArchive.update(older);
+  byId('editorialArchiveSection').hidden = !older.length;
+  if (!headline) {
+    editorial.replaceChildren(element('p', 'Nenhuma notícia publicada.', 'editorial-empty'));
     return;
   }
-  const headline = news.find(item => item.headline) ?? news[0];
-  const articles = [headline, ...news.filter(item => item !== headline).slice(0, 3)];
-  editorial.replaceChildren(...articles.map(item => {
-    const card = element('article', '', item === headline ? 'editorial-story editorial-headline' : 'editorial-story');
-    const image = publicImage(item.cover, '');
-    if (image) card.append(image);
-    const copy = element('div');
-    const heading = element('h2');
-    heading.append(editorialLink(item));
-    copy.append(element('p', [item.category || 'Geral', item === headline && 'Manchete'].filter(Boolean).join(' · '), 'section-label'), heading);
-    if (item.summary) copy.append(element('p', item.summary, 'editorial-summary'));
-    card.append(copy);
-    return card;
-  }));
+  editorial.replaceChildren(editorialCard(headline, true), ...otherNews.slice(0, 3).map(item => editorialCard(item)));
 }
 
 function renderDispatches(items, target = byId('bulletins'), fromCache = false) {
@@ -1081,7 +1110,7 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=manual-publication').then(({ mountMaster }) => {
+  import('./master.js?v=editorial-reader').then(({ mountMaster }) => {
     mountMaster({
       show(masterDb) {
         showMaster();
