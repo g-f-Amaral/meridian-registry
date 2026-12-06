@@ -499,7 +499,7 @@ npcForm.onsubmit = async event => {
     if (path === 'teams') {
       const name = data.teamName.trim().replace(/\s+/g, ' ');
       const key = name.toLowerCase();
-      if (!/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}$/.test(key)) throw new Error('invalid-name');
+      if (!/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.&-]{1,47}$/.test(key)) throw new Error('invalid-name');
       await runTransaction(db, async tx => {
         const current = await tx.get(reference);
         const reserved = doc(db, 'teamNames', key);

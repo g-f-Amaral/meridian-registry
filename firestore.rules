@@ -143,7 +143,7 @@ service cloud.firestore {
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.lower() == teamId
-        && teamId.matches('[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}')
+        && teamId.matches('[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.&-]{1,47}')
         && !teamId.matches('.*  .*') && !teamId.matches('.* ')
         && getAfter(profilePath()).data.teamId == teamId;
     }

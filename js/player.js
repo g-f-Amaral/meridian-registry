@@ -979,8 +979,8 @@ enroll.onsubmit = async event => {
     accessStatus.textContent = 'Informe um codinome válido, sem barra.';
     return;
   }
-  if (registering && !/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.-]{1,47}$/.test(teamKey ?? '')) {
-    accessStatus.textContent = 'Use 2 a 48 caracteres no nome da equipe. Letras, números, espaços, ponto, hífen e sublinhado são aceitos.';
+  if (registering && !/^[a-z0-9à-öø-ÿ][a-z0-9à-öø-ÿ _.&-]{1,47}$/.test(teamKey ?? '')) {
+    accessStatus.textContent = 'Use 2 a 48 caracteres no nome da equipe. Letras, números, espaços, ponto, hífen, sublinhado e & são aceitos.';
     return;
   }
   const button = enroll.querySelector('button');
@@ -1110,7 +1110,7 @@ byId('pilotLogout').onclick = exitPilot;
 byId('retryAccess').onclick = () => location.reload();
 if (masterMode) {
   byId('masterArea').append(byId('masterTemplate').content.cloneNode(true));
-  import('./master.js?v=editorial-reader').then(({ mountMaster }) => {
+  import('./master.js?v=team-name-ampersand').then(({ mountMaster }) => {
     mountMaster({
       show(masterDb) {
         showMaster();
